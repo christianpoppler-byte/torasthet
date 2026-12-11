@@ -22,7 +22,8 @@ from zoneinfo import ZoneInfo
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "matches.json")
 YT_KEY = os.getenv("YT_API_KEY", "").strip()
-YT_MAX_SEARCHES = int(os.getenv("YT_MAX_SEARCHES") or "12")  # 100 Einheiten je Suche, 10.000 pro Tag frei
+YT_MAX_SEARCHES = int(os.getenv("YT_MAX_SEARCHES") or "12")  # YouTube erlaubt 100 Suchen pro Tag
+YT_CHANNEL = os.getenv("YT_CHANNEL", "").strip() or "@sportschau"  # Kanal, in dem gesucht wird (Handle oder Kanal-ID)
 
 # Wörter, an denen ein Verein im Videotitel erkannt wird (klein geschrieben, ohne Akzente)
 TEAM_WORDS = {
@@ -133,23 +134,50 @@ def convert(raw):
     return out, problems
 
 
-def find_video(m):
-    """Sucht das Highlight-Video eines Spiels. Gibt die Video-ID zurück oder None."""
+def yt(path, **params):
+    params["key"] = YT_KEY
+    return get_json(f"https://www.googleapis.com/youtube/v3/{path}?" + urllib.parse.urlencode(params))
+
+
+def channel_id():
+    """Kanal-ID zum Handle (z. B. @sportschau) bestimmen."""
+    if YT_CHANNEL.startswith("UC") and len(YT_CHANNEL) == 24:
+        return YT_CHANNEL, YT_CHANNEL
+    items = yt("channels", part="snippet", forHandle=YT_CHANNEL).get("items", [])
+    if not items:
+        return None, None
+    return items[0]["id"], items[0]["snippet"]["title"]
+
+
+def playable_in_de(vid):
+    """Prüft, ob das Video in Deutschland abspielbar und öffentlich ist."""
+    items = yt("videos", part="contentDetails,status", id=vid).get("items", [])
+    if not items:
+        return False
+    cd, st = items[0].get("contentDetails", {}), items[0].get("status", {})
+    rr = cd.get("regionRestriction", {})
+    if "DE" in rr.get("blocked", []) or ("allowed" in rr and "DE" not in rr["allowed"]):
+        return False
+    return st.get("privacyStatus") == "public"
+
+
+def find_video(m, cid):
+    """Sucht das Highlight-Video eines Spiels im gewählten Kanal. Gibt die Video-ID zurück oder None."""
     start = datetime.fromisoformat(m["d"]).replace(tzinfo=ZoneInfo("Europe/Berlin"))
-    params = {
-        "part": "snippet", "type": "video", "maxResults": "10", "key": YT_KEY,
-        "q": f"{m['h']} {m['a']} Highlights Bundesliga",
-        "publishedAfter": start.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "publishedBefore": (start + timedelta(days=10)).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "relevanceLanguage": "de",
-    }
-    data = get_json("https://www.googleapis.com/youtube/v3/search?" + urllib.parse.urlencode(params))
+    data = yt("search", part="snippet", type="video", maxResults="10", channelId=cid, regionCode="DE",
+              q=f"{short_query(m['h'])} {short_query(m['a'])}",
+              publishedAfter=start.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+              publishedBefore=(start + timedelta(days=10)).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
     hw, aw = team_words(m["h"]), team_words(m["a"])
     for it in data.get("items", []):
         title = plain(it["snippet"]["title"])
-        if any(w in title for w in hw) and any(w in title for w in aw) and any(w in title for w in HIGHLIGHT_WORDS):
+        if any(w in title for w in hw) and any(w in title for w in aw) and playable_in_de(it["id"]["videoId"]):
             return it["id"]["videoId"]
     return None
+
+
+def short_query(name):
+    return team_words(name)[0]
 
 
 def keep_awake():
@@ -179,34 +207,50 @@ def main():
     for p in problems:
         print("Hinweis:", p)
 
-    # Schon gefundene Videos übernehmen
+    cid, ctitle = (None, None)
+    if YT_KEY:
+        try:
+            cid, ctitle = channel_id()
+        except urllib.error.HTTPError as e:
+            print(f"YouTube: Kanal {YT_CHANNEL} konnte nicht abgefragt werden (HTTP {e.code})")
+        if YT_KEY and not cid:
+            print(f"YouTube: Kanal {YT_CHANNEL} nicht gefunden, Videosuche übersprungen")
+
+    # Schon gefundene Videos übernehmen, aber nur aus dem gewählten Kanal
     old = {}
     if os.path.exists(OUT):
         try:
-            old = {m["id"]: m.get("yt") for m in json.load(open(OUT, encoding="utf-8"))}
+            old = {m["id"]: m for m in json.load(open(OUT, encoding="utf-8"))}
         except Exception:
             pass
+    dropped = 0
     for m in matches:
-        if old.get(m["id"]):
-            m["yt"] = old[m["id"]]
+        o = old.get(m["id"]) or {}
+        if o.get("yt") and (o.get("ytc") == cid or (not YT_KEY and o.get("ytc"))):
+            m["yt"], m["ytc"] = o["yt"], o["ytc"]
+        elif o.get("yt"):
+            dropped += 1
+    if dropped:
+        print(f"YouTube: {dropped} Videos aus anderen Kanälen entfernt")
 
-    if YT_KEY:
+    if YT_KEY and cid:
+        print(f"YouTube: suche im Kanal {ctitle} ({cid})")
         searched = found = 0
-        todo = [m for m in matches if m["fin"] and not m.get("yt")]
+        todo = [m for m in matches if m["fin"] and m["g"] and not m.get("yt")]
         todo.sort(key=lambda m: m["d"], reverse=True)  # neueste Spiele zuerst
         for m in todo[:YT_MAX_SEARCHES]:
             try:
-                vid = find_video(m)
+                vid = find_video(m, cid)
             except urllib.error.HTTPError as e:
                 print(f"YouTube-Suche abgebrochen (HTTP {e.code}). Vermutlich ist das Tageskontingent aufgebraucht.")
                 break
             searched += 1
             if vid:
-                m["yt"] = vid
+                m["yt"], m["ytc"] = vid, cid
                 found += 1
             time.sleep(0.5)
         print(f"YouTube: {searched} Spiele gesucht, {found} Videos gefunden, {len(todo) - found} noch ohne Video")
-    else:
+    elif not YT_KEY:
         print("YouTube: kein YT_API_KEY gesetzt, Videosuche übersprungen")
 
     keep_awake()
