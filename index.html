@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Der Torästhet</title>
+<meta name="description" content="Drei Experten bewerten jedes Bundesliga-Tor nach Schönheit. Mit Ästhetiktabelle und Ästhetik-Torjägerliste.">
+<meta name="theme-color" content="#0e6b3b">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: Stammtisch-Jury mit Ernst, knapp und sportlich
+   IDEA: Stadion-Anzeigetafel trifft Wertungskarten der Kampfrichter
+   PICTURE: die Spielkarten selbst, jedes Tor mit drei Wertungskarten
+   COLOUR and TYPE: Rasengrün als Feld, weiße Karten, Korallrot für Noten; Barlow Condensed wie auf der Tafel
+   LAYOUT: grünes Band oben mit Navigation, darunter eine ruhige Spalte mit Karten */
+:root{color-scheme:light dark;--bg:light-dark(#f3f5f2,#0d1410);--card:light-dark(#ffffff,#16201a);--ink:light-dark(#121814,#eef3ef);--mute:light-dark(#5b665f,#9aa89f);--line:light-dark(#dfe5e0,#2a372f);--pitch:light-dark(#0e6b3b,#0b4f2c);--pitch2:light-dark(#0b5a31,#083f23);--hot:light-dark(#e8452f,#ff6a54);--hotbg:light-dark(#fde7e3,#3a1c17);--gold:light-dark(#b07a00,#f0c040)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.num{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;letter-spacing:.01em}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+.wrap{max-width:880px;margin:0 auto;padding:0 max(4vw,14px)}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{background:repeating-linear-gradient(90deg,var(--pitch) 0 64px,var(--pitch2) 64px 128px);color:#fff;padding:22px 0 0}
+.top h1{margin:0;font-size:clamp(34px,7vw,52px);line-height:1.05}
+.top p{margin:4px 0 14px;color:#d9eee1;max-width:60ch}
+.stats{display:flex;flex-wrap:wrap;gap:8px 18px;margin:0 0 14px;font-size:14px;color:#d9eee1}
+.stats b{color:#fff;font-family:"Barlow Condensed",sans-serif;font-size:20px;margin-right:4px}
+.role{display:inline-block;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.35);color:#fff;border-radius:99px;padding:6px 14px;font-size:14px;min-height:36px}
+.login{display:grid;gap:8px;max-width:420px}
+.login input{min-height:44px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--bg);font-size:16px}
+nav{display:flex;gap:4px;overflow-x:auto}
+nav a{flex:none;color:#fff;text-decoration:none;padding:10px 16px;border-radius:10px 10px 0 0;font-weight:600;min-height:44px}
+nav a[aria-current=page]{background:var(--bg);color:var(--ink)}
+</style>
+<header class="top">
+ <div class="wrap">
+  <h1>Der Torästhet</h1>
+  <p>Drei Experten bewerten jedes Bundesliga-Tor nach Schönheit. Erst wenn alle drei abgestimmt haben, sieht es auch die Community.</p>
+  <div class="stats" id="stats"><span><b id="sGoals">370</b>Tore</span><span><b id="sDone">–</b>fertig bewertet</span><button class="role" id="role" type="button">Verbinde …</button></div>
+  <nav aria-label="Bereiche"><a href="#spiele">Spiele</a><a href="#tabelle">Ästhetiktabelle</a><a href="#torjaeger">Torjäger</a><a href="#regeln">Regeln</a></nav>
+ </div>
+</header>
+
+<style>
+main{padding:18px 0 48px}
+.note{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:0 0 14px;color:var(--mute);font-size:15px}
+.note.warn{border-color:var(--hot);color:var(--ink)}
+.days{display:flex;gap:6px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:6px;margin-bottom:14px}
+.days button{flex:none;scroll-snap-align:start;min-width:56px;min-height:52px;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:4px 8px;line-height:1.1}
+.days button .num{font-size:20px;display:block}
+.days button small{font-size:12px;color:var(--mute)}
+.days button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.days button[aria-pressed=true] small{color:inherit}
+.match{background:var(--card);border:1px solid var(--line);border-radius:14px;margin:0 0 14px;overflow:hidden}
+.mh{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:10px;align-items:center;padding:14px 16px 10px}
+.mh .t{font-weight:600;font-size:17px}.mh .t2{text-align:right}
+.score{text-align:center;font-family:"Barlow Condensed",sans-serif}
+.score .real{font-size:30px;font-weight:700;line-height:1}
+.score .ae{display:block;font-size:15px;color:var(--hot);font-weight:700;white-space:nowrap}
+.meta{padding:0 16px 10px;font-size:13px;color:var(--mute);display:flex;flex-wrap:wrap;gap:4px 14px}
+.vid{display:flex;gap:8px;padding:0 16px 12px;flex-wrap:wrap}
+.vid input{flex:1 1 220px;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--bg);font-size:16px}
+.goal{border-top:1px solid var(--line);padding:12px 16px}
+.gh{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.gmin{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:20px;min-width:3.2ch}
+.gname{font-weight:600}
+.gname a{color:inherit;text-decoration-color:var(--hot);text-underline-offset:3px}
+.gside{color:var(--mute);font-size:14px}
+.tag{font-size:12px;border:1px solid var(--line);border-radius:6px;padding:0 6px;color:var(--mute)}
+.gres{margin-left:auto;display:flex;gap:6px;align-items:center}
+.card{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:18px;min-width:34px;height:34px;display:inline-grid;place-items:center;border-radius:6px;background:var(--hotbg);color:var(--hot)}
+.pts{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:20px;color:var(--ink);margin-left:4px;white-space:nowrap}
+.wait{font-size:14px;color:var(--mute)}
+.rate{display:grid;grid-template-columns:repeat(11,minmax(0,1fr));gap:4px;margin-top:10px}
+.rate button{min-height:44px;border:1px solid var(--line);background:var(--bg);border-radius:8px;font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:18px;padding:0}
+.rate button[aria-pressed=true]{background:var(--hot);border-color:var(--hot);color:#fff}
+.clip{display:flex;gap:8px;align-items:center;margin-top:8px;font-size:14px;color:var(--mute);flex-wrap:wrap}
+.clip input{width:90px;min-height:40px;border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:var(--bg);font-size:16px}
+@media(max-width:560px){.rate{grid-template-columns:repeat(6,minmax(0,1fr))}.mh .t{font-size:15px}}
+.btn{min-height:44px;border:0;border-radius:10px;padding:8px 16px;background:var(--ink);color:var(--bg);font-weight:600}
+.btn.alt{background:transparent;color:var(--ink);border:1px solid var(--line)}
+</style>
+<main class="wrap" id="view" aria-live="polite"><p class="note">Lade die Saison …</p></main>
+
+<style>
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:15px}
+th,td{padding:9px 8px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font-size:13px;color:var(--mute);font-weight:600}
+td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}
+td.big{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:19px}
+tr:last-child td{border-bottom:0}
+@media(max-width:480px){.sun{display:none}th,td{padding:9px 6px}}
+.rules h2{font-size:26px;margin:18px 0 6px}
+.rules li{margin:4px 0}
+.ptab td:first-child{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:18px}
+footer{color:var(--mute);font-size:13px;padding:0 0 32px}
+</style>
+<footer class="wrap">Spieldaten: OpenLigaDB, automatisch aktualisiert. Videos: YouTube, automatisch gesucht oder von den Experten verlinkt. <span id="stand"></span></footer>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,238 @@
+{
+const CFG=window.TORAST_CONFIG||{};
+
+const SHORT={"FC Bayern München":"Bayern","VfB Stuttgart":"Stuttgart","RB Leipzig":"Leipzig","Borussia Mönchengladbach":"Gladbach","1. FSV Mainz 05":"Mainz","SC Paderborn 07":"Paderborn","1. FC Union Berlin":"Union","Eintracht Frankfurt":"Frankfurt","1. FC Köln":"Köln","TSG Hoffenheim":"Hoffenheim","SV 07 Elversberg":"Elversberg","Bayer 04 Leverkusen":"Leverkusen","Borussia Dortmund":"Dortmund","Hamburger SV":"HSV","SC Freiburg":"Freiburg","SV Werder Bremen":"Bremen","FC Augsburg":"Augsburg","FC Schalke 04":"Schalke","VfL Wolfsburg":"Wolfsburg","1. FC Heidenheim 1846":"Heidenheim","FC St. Pauli":"St. Pauli"};
+const sn=t=>SHORT[t]||t;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const de=x=>x.toLocaleString("de-DE",{maximumFractionDigits:2});
+const WD=["So","Mo","Di","Mi","Do","Fr","Sa"];
+const when=d=>{const [y,mo,da]=d.slice(0,10).split("-").map(Number);const w=new Date(y,mo-1,da).getDay();return `${WD[w]} ${d.slice(8,10)}.${d.slice(5,7)}. ${d.slice(11,16)}`};
+const pts=n=>n===0?0:n<=3?0.5:n<=6?1:n<=9?1.5:2;
+const view=document.getElementById("view");
+
+let M=[],sb=null,me=null,experts=[],names={},online=false,loginOpen=false;
+const votes=new Map(),counts=new Map(),clips=new Map(),videos=new Map();
+let day=null,pending=false,dayChosen=false;
+
+function gs(g){
+  const vs=votes.get(g.id)||new Map();
+  const n=counts.get(g.id)||0;
+  const mine=me?vs.get(me):undefined;
+  if(n<3||vs.size<3) return {done:false,count:n,mine};
+  const each=[...vs.values()].slice(0,3), avg=each.reduce((a,b)=>a+b,0)/3, note=Math.round(avg);
+  return {done:true,count:3,avg,note,p:pts(note),each,mine};
+}
+function evalMatch(m){
+  if(!m.fin) return null;
+  const a=[0,0];
+  for(const g of m.g){const s=gs(g);if(!s.done) return null;a[g.s]+=s.p}
+  return a;
+}
+const isExpert=()=>!!me&&experts.includes(me);
+
+function videoId(m){
+  const v=videos.get(m.id);
+  if(v&&/^https:\/\//.test(v)){
+    try{const u=new URL(v);let id=null;
+      if(/(^|\.)youtu\.be$/.test(u.hostname)) id=u.pathname.slice(1).split("/")[0];
+      else if(/(^|\.)youtube\.com$/.test(u.hostname)) id=u.searchParams.get("v")||(u.pathname.match(/\/(shorts|embed|live)\/([\w-]{6,})/)||[])[2];
+      if(id&&/^[\w-]{6,20}$/.test(id)) return id;
+    }catch(e){}
+  }
+  return m.yt&&/^[\w-]{6,20}$/.test(m.yt)?m.yt:null;
+}
+function ytLink(m,gid){const id=videoId(m);if(!id) return null;const t=clips.get(gid);return `https://www.youtube.com/watch?v=${id}`+(t!=null?`&t=${t}s`:"")}
+const fmtT=s=>s==null?"":`${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}`;
+const parseT=x=>{x=x.trim();if(!x) return null;const m=x.match(/^(\d{1,3})(?::(\d{1,2}))?$/);if(!m) return undefined;return m[2]!=null?Number(m[1])*60+Number(m[2]):Number(m[1])};
+
+function stats(){
+  let all=0,done=0;for(const m of M) for(const g of m.g){all++;if(gs(g).done) done++}
+  document.getElementById("sGoals").textContent=all;
+  document.getElementById("sDone").textContent=online?done:"–";
+}
+function setRole(){
+  const r=document.getElementById("role");
+  if(!sb){r.textContent="Noch nicht eingerichtet";return}
+  r.textContent=me?(isExpert()?`${names[me]||"Experte"} · Abmelden`:"Abmelden"):"Experten-Login";
+}
+
+function openCount(md){let o=0,mine=0;for(const m of M) if(m.md===md&&m.fin) for(const g of m.g){const s=gs(g);if(!s.done) o++;if(isExpert()&&s.mine===undefined) mine++}return {o,mine}}
+
+function renderDays(){
+  const mds=[...new Set(M.map(m=>m.md))];
+  return `<div class="days" role="group" aria-label="Spieltag">`+mds.map(md=>{
+    const {o,mine}=openCount(md), any=M.some(m=>m.md===md&&m.fin);
+    const sub=!any?"offen":isExpert()?(mine?`${mine} für dich`:"✓ erledigt"):(o?`${o} offen`:"✓ fertig");
+    return `<button data-day="${md}" aria-pressed="${md===day}"><span class="num">${md}.</span><small>${sub}</small></button>`}).join("")+`</div>`;
+}
+
+function renderGoal(m,g){
+  const s=gs(g), side=g.s===0?m.h:m.a;
+  const link=s.done?ytLink(m,g.id):null;
+  const name=link?`<a href="${esc(link)}" target="_blank" rel="noopener">${esc(g.n)}</a>`:esc(g.n);
+  const tags=(g.og?`<span class="tag">Eigentor</span>`:"")+(g.pen?`<span class="tag">Elfmeter</span>`:"");
+  let res="";
+  if(s.done) res=`<span class="gres">${s.each.map(v=>`<span class="card">${v}</span>`).join("")}<span class="pts">= ${de(s.p)}</span></span>`;
+  else if(online) res=`<span class="gres wait">${s.count}/3 Experten</span>`;
+  let tools="";
+  if(isExpert()&&m.fin){
+    tools=`<div class="rate" role="group" aria-label="Deine Note für ${esc(g.n)}">`+Array.from({length:11},(_,i)=>`<button data-g="${g.id}" data-m="${m.id}" data-v="${i}" aria-pressed="${s.mine===i}">${i}</button>`).join("")+`</div>`+
+      `<label class="clip">Stelle im Video (m:ss) <input inputmode="numeric" data-clip="${g.id}" value="${esc(fmtT(clips.get(g.id)))}" placeholder="1:42"></label>`;
+  }
+  const own=isExpert()&&!s.done&&s.mine!==undefined?` · deine Note ${s.mine}`:"";
+  return `<div class="goal"><div class="gh"><span class="gmin">${g.min}'</span><span class="gname">${name}</span><span class="gside">${esc(sn(side))}${own}</span>${tags}${res}</div>${tools}</div>`;
+}
+
+function renderMatch(m){
+  const e=evalMatch(m);
+  const real=m.fin?`${m.r[0]}:${m.r[1]}`:"–:–";
+  const ae=e?`<span class="ae">Ästhetik ${de(e[0])}:${de(e[1])}</span>`:"";
+  const id=videoId(m), manual=videos.get(m.id)||"";
+  const vid=isExpert()&&m.fin?`<div class="vid"><input type="url" data-vid="${m.id}" value="${esc(manual)}" placeholder="${m.yt?"Automatisch gefunden. Anderen Link hier einfügen":"YouTube-Link zur Zusammenfassung"}" aria-label="YouTube-Link zur Zusammenfassung ${esc(sn(m.h))} gegen ${esc(sn(m.a))}">${id?`<a class="btn alt" href="https://www.youtube.com/watch?v=${esc(id)}" target="_blank" rel="noopener">Video ansehen</a>`:""}</div>`:"";
+  const st=!m.fin?"noch nicht gespielt":e?"fertig bewertet":m.g.length?"Bewertung läuft":"";
+  const vidNote=m.fin&&!id&&m.g.length?" · noch kein Video":"";
+  return `<article class="match"><div class="mh"><span class="t">${esc(sn(m.h))}</span><span class="score"><span class="real num">${real}</span>${ae}</span><span class="t t2">${esc(sn(m.a))}</span></div><div class="meta"><span>${when(m.d)}</span><span>${st}${vidNote}</span></div>${vid}${m.g.map(g=>renderGoal(m,g)).join("")}</article>`;
+}
+
+function topBox(){
+  if(!sb) return `<p class="note warn">Die App ist noch nicht mit der Datenbank verbunden. Trage in config.js die Supabase-Adresse und den Schlüssel ein (siehe Anleitung).</p>`;
+  if(loginOpen&&!me) return `<form class="note login" id="loginForm"><strong>Experten-Login</strong><input type="email" name="email" autocomplete="username" placeholder="E-Mail" required><input type="password" name="pw" autocomplete="current-password" placeholder="Passwort" required><button class="btn" type="submit">Anmelden</button><span id="loginMsg" class="wait"></span></form>`;
+  if(!online) return `<p class="note warn">Die Bewertungen konnten gerade nicht geladen werden. Es wird automatisch neu versucht.</p>`;
+  if(me&&!isExpert()) return `<p class="note warn">Du bist angemeldet, aber nicht als Experte eingetragen. Ein Experte kann dich in Supabase in die Tabelle „experts“ aufnehmen.</p>`;
+  if(isExpert()){const others=experts.filter(u=>u!==me).map(u=>names[u]||"Experte");return `<p class="note">Du bewertest als ${esc(names[me]||"Experte")}${others.length?` mit ${esc(others.join(" und "))}`:""}. Deine Note sehen die anderen erst, wenn alle drei abgestimmt haben.</p>`}
+  return "";
+}
+
+function renderSpiele(){
+  const ms=M.filter(m=>m.md===day);
+  view.innerHTML=topBox()+renderDays()+ms.map(renderMatch).join("");
+  const b=view.querySelector(`.days [aria-pressed=true]`);if(b) b.scrollIntoView({block:"nearest",inline:"center"});
+}
+
+function table(){
+  const T={};const row=t=>T[t]||(T[t]={t,sp:0,s:0,u:0,n:0,tf:0,ta:0,p:0});
+  let n=0,all=0;
+  for(const m of M){if(!m.fin) continue;all++;const e=evalMatch(m);if(!e) continue;n++;
+    const h=row(m.h),a=row(m.a);h.sp++;a.sp++;h.tf+=e[0];h.ta+=e[1];a.tf+=e[1];a.ta+=e[0];
+    if(e[0]>e[1]){h.s++;h.p+=3;a.n++}else if(e[0]<e[1]){a.s++;a.p+=3;h.n++}else{h.u++;a.u++;h.p++;a.p++}}
+  const rows=Object.values(T).sort((x,y)=>y.p-x.p||(y.tf-y.ta)-(x.tf-x.ta)||y.tf-x.tf||sn(x.t).localeCompare(sn(y.t)));
+  const body=rows.map((r,i)=>`<tr><td class="r">${i+1}</td><td>${esc(sn(r.t))}</td><td class="r">${r.sp}</td><td class="r sun">${r.s}</td><td class="r sun">${r.u}</td><td class="r sun">${r.n}</td><td class="r">${de(r.tf)}:${de(r.ta)}</td><td class="r">${(r.tf-r.ta>0?"+":"")+de(r.tf-r.ta)}</td><td class="r big">${r.p}</td></tr>`).join("");
+  view.innerHTML=`<h2>Ästhetiktabelle</h2><p class="note">${n} von ${all} Spielen fertig bewertet. Ein Spiel zählt, sobald alle seine Tore von allen drei Experten bewertet sind.</p>`+
+   (rows.length?`<div class="scroll"><table><thead><tr><th class="r">#</th><th>Verein</th><th class="r">Sp</th><th class="r sun">S</th><th class="r sun">U</th><th class="r sun">N</th><th class="r">Tore</th><th class="r">Diff</th><th class="r">Pkt</th></tr></thead><tbody>${body}</tbody></table></div>`:`<p class="note">Noch kein Spiel fertig bewertet.</p>`);
+}
+
+function scorers(){
+  const S={};
+  for(const m of M) for(const g of m.g){if(g.og) continue;const s=gs(g);if(!s.done) continue;const team=g.s===0?m.h:m.a,k=g.n+"|"+team;
+    const r=S[k]||(S[k]={n:g.n,t:team,p:0,c:0,best:-1});r.p+=s.p;r.c++;r.best=Math.max(r.best,s.note)}
+  const rows=Object.values(S).sort((x,y)=>y.p-x.p||x.c-y.c||y.best-x.best||x.n.localeCompare(y.n)).slice(0,50);
+  view.innerHTML=`<h2>Ästhetik-Torjäger</h2><p class="note">Gezählt werden nur fertig bewertete Tore, ohne Eigentore. Bei Punktgleichheit liegt vorn, wer dafür weniger Tore brauchte.</p>`+
+   (rows.length?`<div class="scroll"><table><thead><tr><th class="r">#</th><th>Spieler</th><th>Verein</th><th class="r">Tore</th><th class="r sun">Beste Note</th><th class="r">Punkte</th></tr></thead><tbody>${rows.map((r,i)=>`<tr><td class="r">${i+1}</td><td>${esc(r.n)}</td><td>${esc(sn(r.t))}</td><td class="r">${r.c}</td><td class="r sun">${r.best}</td><td class="r big">${de(r.p)}</td></tr>`).join("")}</tbody></table></div>`:`<p class="note">Noch kein Tor fertig bewertet.</p>`);
+}
+
+function rules(){
+  view.innerHTML=`<div class="rules"><h2>So wird bewertet</h2><ol><li>Jeder der drei Experten gibt jedem Tor eine Note von 0 bis 10, nur nach Ästhetik.</li><li>Aus den drei Noten wird der Durchschnitt gebildet und auf eine ganze Note gerundet.</li><li>Die Note bestimmt, wie viel das Tor zählt:</li></ol>
+  <table class="ptab"><thead><tr><th>Note</th><th class="r">Das Tor zählt</th></tr></thead><tbody><tr><td>0</td><td class="r">0 Tore</td></tr><tr><td>1 bis 3</td><td class="r">0,5 Tore</td></tr><tr><td>4 bis 6</td><td class="r">1 Tor</td></tr><tr><td>7 bis 9</td><td class="r">1,5 Tore</td></tr><tr><td>10</td><td class="r">2 Tore</td></tr></tbody></table>
+  <h2>Korrigiertes Ergebnis</h2><p>Statt 1 zählt jedes Tor so viel wie seine Wertung. Eigentore zählen für die Mannschaft, die davon profitiert. Aus den korrigierten Ergebnissen entstehen Ästhetiktabelle (3 Punkte für einen Sieg, 1 für ein Unentschieden) und Torjägerliste.</p>
+  <h2>Wer sieht was</h2><p>Die Community sieht Noten erst, wenn alle drei Experten abgestimmt haben. Bis dahin sieht jeder Experte nur seine eigene Note. Ist ein Tor fertig bewertet, führt ein Tipp auf den Torschützen zum Zusammenfassungsvideo, an die Stelle des Tores, sobald ein Experte sie eingetragen hat.</p></div>`;
+}
+
+function route(){
+  const h=(location.hash||"#spiele").slice(1);
+  document.querySelectorAll("nav a").forEach(a=>a.setAttribute("aria-current",a.getAttribute("href")==="#"+h?"page":"false"));
+  if(!M.length) return;
+  if(h==="tabelle") table(); else if(h==="torjaeger") scorers(); else if(h==="regeln") rules(); else renderSpiele();
+  stats();setRole();
+}
+const typing=()=>view.contains(document.activeElement)&&document.activeElement.tagName==="INPUT";
+function render(){if(typing()){pending=true;return}route()}
+view.addEventListener("focusout",()=>setTimeout(()=>{if(pending&&!typing()){pending=false;route()}},0));
+addEventListener("hashchange",route);
+
+function pickDay(){
+  const fin=M.filter(m=>m.fin).map(m=>m.md);if(!fin.length) return M[0]?.md??1;
+  if(isExpert()) for(const md of [...new Set(fin)].sort((a,b)=>a-b)) if(openCount(md).mine) return md;
+  return Math.max(...fin);
+}
+function flash(msg){const p=document.createElement("p");p.className="note warn";p.textContent=msg;view.prepend(p);setTimeout(()=>p.remove(),5000)}
+
+document.getElementById("role").addEventListener("click",async()=>{
+  if(!sb) return;
+  if(me){await sb.auth.signOut();return}
+  loginOpen=!loginOpen;location.hash="#spiele";route();
+  const f=document.querySelector('#loginForm input');if(f) f.focus();
+});
+
+view.addEventListener("submit",async ev=>{
+  if(ev.target.id!=="loginForm") return;
+  ev.preventDefault();
+  const f=new FormData(ev.target),msg=document.getElementById("loginMsg");
+  msg.textContent="Melde an …";
+  const {error}=await sb.auth.signInWithPassword({email:String(f.get("email")).trim(),password:String(f.get("pw"))});
+  if(error){msg.textContent="Anmeldung fehlgeschlagen. E-Mail oder Passwort stimmt nicht.";return}
+  loginOpen=false;
+});
+
+view.addEventListener("click",async ev=>{
+  const d=ev.target.closest("[data-day]");if(d){day=Number(d.dataset.day);dayChosen=true;renderSpiele();return}
+  const r=ev.target.closest("[data-v]");
+  if(r&&sb&&isExpert()){const g=Number(r.dataset.g),v=Number(r.dataset.v);
+    r.parentElement.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",b===r));
+    const {error}=await sb.from("votes").upsert({goal_id:g,match_id:Number(r.dataset.m),user_id:me,score:v,updated_at:new Date().toISOString()},{onConflict:"goal_id,user_id"});
+    if(error){flash("Speichern hat nicht geklappt. Bitte nochmal tippen.");return}
+    await loadDb();}
+});
+view.addEventListener("change",async ev=>{
+  const t=ev.target;if(!sb||!isExpert()) return;
+  if(t.dataset.vid){const v=t.value.trim();
+    if(!v){return}
+    if(!/^https:\/\/(www\.|m\.)?(youtube\.com|youtu\.be)\//.test(v)){flash("Bitte einen YouTube-Link einfügen, der mit https:// beginnt.");return}
+    const {error}=await sb.from("videos").upsert({match_id:Number(t.dataset.vid),url:v},{onConflict:"match_id"});
+    if(error) flash("Link nicht gespeichert."); else loadDb();}
+  if(t.dataset.clip){const s=parseT(t.value);if(s===undefined){flash("Stelle bitte als Minuten:Sekunden eingeben, z. B. 1:42.");return}
+    if(s===null) return;
+    const {error}=await sb.from("clips").upsert({goal_id:Number(t.dataset.clip),seconds:s},{onConflict:"goal_id"});
+    if(error) flash("Stelle nicht gespeichert."); else loadDb();}
+});
+
+async function all(q){ // holt alle Zeilen, auch über 1000 hinaus
+  const out=[];for(let i=0;;i+=1000){const {data,error}=await q().range(i,i+999);if(error) throw error;out.push(...data);if(data.length<1000) return out}
+}
+let loading=false;
+async function loadDb(){
+  if(!sb||loading) return;loading=true;
+  try{
+    const [ex,vs,cn,cl,vi]=await Promise.all([
+      all(()=>sb.from("experts").select("user_id,name").order("user_id")),
+      all(()=>sb.from("votes").select("goal_id,user_id,score").order("goal_id")),
+      sb.rpc("vote_counts").then(r=>{if(r.error) throw r.error;return r.data}),
+      all(()=>sb.from("clips").select("goal_id,seconds").order("goal_id")),
+      all(()=>sb.from("videos").select("match_id,url").order("match_id"))]);
+    experts=ex.map(x=>x.user_id);names={};for(const x of ex) names[x.user_id]=x.name;
+    votes.clear();for(const x of vs){if(!experts.includes(x.user_id)) continue;const m=votes.get(x.goal_id)||new Map();m.set(x.user_id,x.score);votes.set(x.goal_id,m)}
+    counts.clear();for(const x of cn||[]) counts.set(Number(x.goal_id),x.n);
+    clips.clear();for(const x of cl) clips.set(Number(x.goal_id),x.seconds);
+    videos.clear();for(const x of vi) videos.set(Number(x.match_id),x.url);
+    online=true;
+  }catch(e){online=false}
+  loading=false;
+  if(!dayChosen) day=pickDay();
+  render();
+}
+
+async function start(){
+  try{
+    const r=await fetch("matches.json",{cache:"no-cache"});M=await r.json();
+    const lm=r.headers.get("last-modified");if(lm) document.getElementById("stand").textContent="Stand: "+new Date(lm).toLocaleString("de-DE",{dateStyle:"short",timeStyle:"short"})+".";
+  }catch(e){view.innerHTML=`<p class="note warn">Die Spieldaten konnten nicht geladen werden. Bitte Seite neu laden.</p>`;return}
+  day=pickDay();route();
+  if(!CFG.url||!CFG.key||!window.supabase){setRole();route();return}
+  sb=window.supabase.createClient(CFG.url,CFG.key);
+  const {data}=await sb.auth.getSession();me=data.session?.user?.id||null;
+  sb.auth.onAuthStateChange((_e,session)=>{const id=session?.user?.id||null;if(id!==me){me=id;dayChosen=false;loadDb()}});
+  await loadDb();
+  setInterval(()=>{if(document.visibilityState==="visible") loadDb()},60000);
+  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible") loadDb()});
+}
+start();
+}
