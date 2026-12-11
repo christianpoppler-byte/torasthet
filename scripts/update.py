@@ -23,7 +23,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "matches.json")
 YT_KEY = os.getenv("YT_API_KEY", "").strip()
 YT_MAX_SEARCHES = int(os.getenv("YT_MAX_SEARCHES") or "12")  # YouTube erlaubt 100 Suchen pro Tag
-YT_CHANNEL = os.getenv("YT_CHANNEL", "").strip() or "@sportschau"  # Kanal, in dem gesucht wird (Handle oder Kanal-ID)
+YT_CHANNEL = os.getenv("YT_CHANNEL", "").strip() or "UCqrBvmQ2--9BO4hTOedYyoQ"  # Sportschau Fußball (@SportschauFussball)
 
 # Wörter, an denen ein Verein im Videotitel erkannt wird (klein geschrieben, ohne Akzente)
 TEAM_WORDS = {
@@ -144,9 +144,14 @@ def channel_id():
     if YT_CHANNEL.startswith("UC") and len(YT_CHANNEL) == 24:
         return YT_CHANNEL, YT_CHANNEL
     items = yt("channels", part="snippet", forHandle=YT_CHANNEL).get("items", [])
-    if not items:
-        return None, None
-    return items[0]["id"], items[0]["snippet"]["title"]
+    if items:
+        return items[0]["id"], items[0]["snippet"]["title"]
+    # Handle unbekannt: Kanal über den Namen suchen
+    name = YT_CHANNEL.lstrip("@")
+    for it in yt("search", part="snippet", type="channel", q=name, maxResults="5", regionCode="DE").get("items", []):
+        if plain(name) in plain(it["snippet"]["title"]).replace(" ", ""):
+            return it["snippet"]["channelId"], it["snippet"]["title"]
+    return None, None
 
 
 def playable_in_de(vid):
@@ -170,8 +175,8 @@ def find_video(m, cid):
               publishedBefore=(start + timedelta(days=10)).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
     hw, aw = team_words(m["h"]), team_words(m["a"])
     for it in data.get("items", []):
-        title = plain(it["snippet"]["title"])
-        if any(w in title for w in hw) and any(w in title for w in aw) and playable_in_de(it["id"]["videoId"]):
+        text = plain(it["snippet"]["title"] + " " + it["snippet"].get("description", ""))
+        if any(w in text for w in hw) and any(w in text for w in aw) and playable_in_de(it["id"]["videoId"]):
             return it["id"]["videoId"]
     return None
 
@@ -250,6 +255,8 @@ def main():
                 found += 1
             time.sleep(0.5)
         print(f"YouTube: {searched} Spiele gesucht, {found} Videos gefunden, {len(todo) - found} noch ohne Video")
+        if searched and not found:
+            print("YouTube: Hinweis: Im Kanal wurde zu keinem dieser Spiele ein passendes Video gefunden.")
     elif not YT_KEY:
         print("YouTube: kein YT_API_KEY gesetzt, Videosuche übersprungen")
 
