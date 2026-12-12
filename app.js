@@ -11,17 +11,28 @@ const pts=n=>n===0?0:n<=3?0.5:n<=6?1:n<=9?1.5:2;
 const view=document.getElementById("view");
 
 let M=[],sb=null,me=null,experts=[],names={},online=false,loginOpen=false;
-const votes=new Map(),counts=new Map(),clips=new Map(),videos=new Map();
+const votes=new Map(),counts=new Map(),prov=new Map(),clips=new Map(),videos=new Map();
 let day=null,pending=false,dayChosen=false;
 
 function gs(g){
   const vs=votes.get(g.id)||new Map();
   const n=counts.get(g.id)||0;
   const mine=me?vs.get(me):undefined;
-  if(n<3||vs.size<3) return {done:false,count:n,mine};
+  if(n<3||vs.size<3){
+    const pv=prov.get(g.id);
+    if(pv&&pv.n>0){const pnote=Math.round(pv.avg);return {done:false,count:n,mine,pn:pv.n,pavg:pv.avg,pp:pts(pnote)}}
+    return {done:false,count:n,mine};
+  }
   const pairs=[...vs.entries()].slice(0,3).sort((x,y)=>(names[x[0]]||"").localeCompare(names[y[0]]||""));
   const each=pairs.map(x=>x[1]), avg=each.reduce((a,b)=>a+b,0)/3, note=Math.round(avg);
   return {done:true,count:3,avg,note,p:pts(note),each,pairs,mine};
+}
+const showProv=s=>s.pn>0&&(!isExpert()||s.mine!==undefined);
+function provMatch(m){ // vorläufiges Ergebnis: fertige Tore endgültig, angefangene vorläufig, unbewertete zählen 1
+  if(!(m.fin||isLiveWindow(m))||!m.g.length) return null;
+  const a=[0,0];let any=false;
+  for(const g of m.g){const s=gs(g);if(s.done){a[g.s]+=s.p;any=true}else if(showProv(s)){a[g.s]+=s.pp;any=true}else a[g.s]+=1}
+  return any?a:null;
 }
 function evalMatch(m){
   if(!m.fin) return null;
@@ -75,6 +86,7 @@ function renderGoal(m,g){
   const tags=(g.og?`<span class="tag">Eigentor</span>`:"")+(g.pen?`<span class="tag">Elfmeter</span>`:"");
   let res="";
   if(s.done) res=`<span class="gres">${s.pairs.map(([u,v])=>`<span class="card" title="${esc(names[u]||"Experte")}: ${v}">${v}<sub>${esc(ini(u))}</sub></span>`).join("")}<span class="pts">= ${de(s.p)}</span></span>`;
+  else if(online&&showProv(s)) res=`<span class="gres prov" title="Vorläufig: ${s.pn} von 3 Experten haben abgestimmt">vorläufig Ø ${de(Math.round(s.pavg*10)/10)} <span class="pts">= ${de(s.pp)}</span> <small>${s.pn}/3</small></span>`;
   else if(online) res=`<span class="gres wait">${s.count}/3 Experten</span>`;
   let tools="";
   if(isExpert()&&(m.fin||isLiveWindow(m))){
@@ -89,7 +101,8 @@ function renderMatch(m){
   const e=evalMatch(m);
   const live=isLiveWindow(m), last=m.g.at(-1);
   const real=m.fin?`${m.r[0]}:${m.r[1]}`:live?`${last?m.g.filter(g=>g.s===0).length:0}:${last?m.g.filter(g=>g.s===1).length:0}`:"–:–";
-  const ae=e?`<span class="ae">Ästhetik ${de(e[0])}:${de(e[1])}</span>`:"";
+  const pm=e?null:provMatch(m);
+  const ae=e?`<span class="ae">Ästhetik ${de(e[0])}:${de(e[1])}</span>`:pm?`<span class="ae prov">vorläufig ${de(pm[0])}:${de(pm[1])}</span>`:"";
   const id=videoId(m), manual=videos.get(m.id)||"";
   const vid=isExpert()&&m.fin?`<div class="vid"><input type="url" data-vid="${m.id}" value="${esc(manual)}" placeholder="${m.yt?"Automatisch gefunden. Anderen Link hier einfügen":"YouTube-Link zur Zusammenfassung"}" aria-label="YouTube-Link zur Zusammenfassung ${esc(sn(m.h))} gegen ${esc(sn(m.a))}"></div>`:"";
   const watch=id?`<a class="watch" href="https://www.youtube.com/watch?v=${esc(id)}" target="_blank" rel="noopener">▶ Zusammenfassung ansehen</a>`:"";
@@ -169,7 +182,7 @@ function rules(){
   view.innerHTML=`<div class="rules"><h2>So wird bewertet</h2><ol><li>Jeder der drei Experten gibt jedem Tor eine Note von 0 bis 10, nur nach Ästhetik.</li><li>Aus den drei Noten wird der Durchschnitt gebildet und auf eine ganze Note gerundet.</li><li>Die Note bestimmt, wie viel das Tor zählt:</li></ol>
   <table class="ptab"><thead><tr><th>Note</th><th class="r">Das Tor zählt</th></tr></thead><tbody><tr><td>0</td><td class="r">0 Tore</td></tr><tr><td>1 bis 3</td><td class="r">0,5 Tore</td></tr><tr><td>4 bis 6</td><td class="r">1 Tor</td></tr><tr><td>7 bis 9</td><td class="r">1,5 Tore</td></tr><tr><td>10</td><td class="r">2 Tore</td></tr></tbody></table>
   <h2>Korrigiertes Ergebnis</h2><p>Statt 1 zählt jedes Tor so viel wie seine Wertung. Eigentore zählen für die Mannschaft, die davon profitiert. Aus den korrigierten Ergebnissen entstehen Ästhetiktabelle (3 Punkte für einen Sieg, 1 für ein Unentschieden) und Torjägerliste.</p>
-  <h2>Wer sieht was</h2><p>Die Community sieht Noten erst, wenn alle drei Experten abgestimmt haben. Bis dahin sieht jeder Experte nur seine eigene Note. Ist ein Tor fertig bewertet, führt ein Tipp auf den Torschützen zum Zusammenfassungsvideo, an die Stelle des Tores, sobald ein Experte sie eingetragen hat.</p></div>`;
+  <h2>Wer sieht was</h2><p>Sobald ein Experte abgestimmt hat, erscheint ein vorläufiges Ergebnis in Grau: der Schnitt der bisherigen Noten, aber nicht, wer was gegeben hat. Ein Experte sieht das vorläufige Ergebnis erst, wenn er selbst abgestimmt hat, damit sich niemand beeinflussen lässt. Die einzelnen Noten mit Kürzel erscheinen, wenn alle drei abgestimmt haben. Unbewertete Tore zählen im vorläufigen Ergebnis normal als 1 Tor. Ist ein Tor fertig bewertet, führt ein Tipp auf den Torschützen zum Zusammenfassungsvideo, an die Stelle des Tores, sobald ein Experte sie eingetragen hat.</p></div>`;
 }
 
 function route(){
@@ -239,6 +252,8 @@ let loading=false;
 async function loadDb(){
   if(!sb||loading) return;loading=true;
   try{
+    const pr=await sb.rpc("provisional_scores").then(r=>r.error?[]:r.data||[],()=>[]);
+    prov.clear();for(const x of pr) prov.set(Number(x.goal_id),{n:x.n,avg:Number(x.avg_score)});
     const [ex,vs,cn,cl,vi]=await Promise.all([
       all(()=>sb.from("experts").select("user_id,name").order("user_id")),
       all(()=>sb.from("votes").select("goal_id,user_id,score").order("goal_id")),

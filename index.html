@@ -47,7 +47,7 @@ nav a[aria-current=page]{background:var(--bg);color:var(--ink)}
 <header class="top">
  <div class="wrap">
   <h1>Der Torästhet</h1>
-  <p>Drei Experten bewerten jedes Bundesliga-Tor nach Schönheit. Erst wenn alle drei abgestimmt haben, sieht es auch die Community.</p>
+  <p>Drei Experten bewerten jedes Bundesliga-Tor nach Schönheit. Grau heißt vorläufig, endgültig wird es, wenn alle drei abgestimmt haben.</p>
   <div class="stats" id="stats"><span><b id="sGoals">370</b>Tore</span><span><b id="sDone">–</b>fertig bewertet</span><button class="role" id="role" type="button">Verbinde …</button></div>
   <nav aria-label="Bereiche"><a href="#spieltag">Spieltag</a><a href="#tabelle">Tabelle</a><a href="#torjaeger">Torjäger</a><a href="#experten">Experten</a><a href="#regeln">Regeln</a></nav>
  </div>
@@ -88,6 +88,10 @@ main{padding:18px 0 48px}
 .card sub{font-family:Barlow,sans-serif;font-size:10px;font-weight:600;color:var(--mute);vertical-align:baseline;position:relative;top:4px}
 .pts{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:20px;color:var(--ink);margin-left:4px;white-space:nowrap}
 .wait{font-size:14px;color:var(--mute)}
+.prov{color:var(--mute);font-size:14px;opacity:.85}
+.prov .pts{color:var(--mute);font-size:17px}
+.prov small{font-size:12px}
+.score .ae.prov{color:var(--mute);font-weight:600}
 .rate{display:grid;grid-template-columns:repeat(11,minmax(0,1fr));gap:4px;margin-top:10px}
 .rate button{min-height:44px;border:1px solid var(--line);background:var(--bg);border-radius:8px;font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:18px;padding:0}
 .rate button[aria-pressed=true]{background:var(--hot);border-color:var(--hot);color:#fff}
