@@ -10,7 +10,7 @@ const when=d=>{const [y,mo,da]=d.slice(0,10).split("-").map(Number);const w=new 
 const pts=n=>n===0?0:n<=3?0.5:n<=6?1:n<=9?1.5:2;
 const view=document.getElementById("view");
 
-let M=[],sb=null,me=null,experts=[],names={},online=false,loginOpen=false;
+let setupMsg="",M=[],sb=null,me=null,experts=[],names={},online=false,loginOpen=false;
 const votes=new Map(),counts=new Map(),prov=new Map(),clips=new Map(),videos=new Map();
 let day=null,pending=false,dayChosen=false;
 
@@ -65,7 +65,7 @@ function stats(){
 }
 function setRole(){
   const r=document.getElementById("role");
-  if(!sb){r.textContent="Noch nicht eingerichtet";return}
+  if(!sb){r.textContent=setupMsg?"Nicht verbunden":"Verbinde …";return}
   r.textContent=me?(isExpert()?`${names[me]||"Experte"} · Abmelden`:"Abmelden"):"Experten-Login";
 }
 
@@ -112,7 +112,8 @@ function renderMatch(m){
 }
 
 function topBox(){
-  if(!sb) return `<p class="note warn">Die App ist noch nicht mit der Datenbank verbunden. Trage in config.js die Supabase-Adresse und den Schlüssel ein (siehe Anleitung).</p>`;
+  if(!sb&&setupMsg) return `<p class="note warn">${esc(setupMsg)}</p>`;
+  if(!sb) return "";
   if(loginOpen&&!me) return `<form class="note login" id="loginForm"><strong>Experten-Login</strong><input type="email" name="email" autocomplete="username" placeholder="E-Mail" required><input type="password" name="pw" autocomplete="current-password" placeholder="Passwort" required><button class="btn" type="submit">Anmelden</button><span id="loginMsg" class="wait"></span></form>`;
   if(!online) return `<p class="note warn">Die Bewertungen konnten gerade nicht geladen werden. Es wird automatisch neu versucht.</p>`;
   if(me&&!isExpert()) return `<p class="note warn">Du bist angemeldet, aber nicht als Experte eingetragen. Ein Experte kann dich in Supabase in die Tabelle „experts“ aufnehmen.</p>`;
@@ -307,9 +308,13 @@ async function start(){
     const lm=r.headers.get("last-modified");if(lm) document.getElementById("stand").textContent="Stand: "+new Date(lm).toLocaleString("de-DE",{dateStyle:"short",timeStyle:"short"})+".";
   }catch(e){view.innerHTML=`<p class="note warn">Die Spieldaten konnten nicht geladen werden. Bitte Seite neu laden.</p>`;return}
   day=pickDay();route();
-  if(!CFG.url||!CFG.key||!window.supabase){setRole();route();liveTick();return}
-  sb=window.supabase.createClient(CFG.url,CFG.key);
-  const {data}=await sb.auth.getSession();me=data.session?.user?.id||null;
+  if(!CFG.url||!CFG.key) setupMsg="Die App ist noch nicht mit der Datenbank verbunden. Trage in config.js die Supabase-Adresse und den Schlüssel ein.";
+  else if(!window.supabase) setupMsg="Die Datenbank-Bibliothek (supabase.js) konnte nicht geladen werden. Prüfe, ob supabase.js und 591.supabase.js im Repository liegen, und lade die Seite neu.";
+  if(setupMsg){setRole();route();liveTick();return}
+  try{
+    sb=window.supabase.createClient(CFG.url,CFG.key);
+    const {data}=await sb.auth.getSession();me=data.session?.user?.id||null;
+  }catch(e){sb=null;setupMsg="Verbindung zur Datenbank fehlgeschlagen: "+(e&&e.message||e);setRole();route();liveTick();return}
   sb.auth.onAuthStateChange((_e,session)=>{const id=session?.user?.id||null;if(id!==me){me=id;dayChosen=false;loadDb()}});
   await loadDb();
   liveTick();
