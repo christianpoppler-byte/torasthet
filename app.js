@@ -10,7 +10,7 @@ const when=d=>{const [y,mo,da]=d.slice(0,10).split("-").map(Number);const w=new 
 const pts=n=>n===0?0:n<=3?0.5:n<=6?1:n<=9?1.5:2;
 const view=document.getElementById("view");
 
-let lastErr="",setupMsg="",M=[],sb=null,me=null,experts=[],names={},online=false,loginOpen=false;
+let tried=false,lastErr="",setupMsg="",M=[],sb=null,me=null,experts=[],names={},online=false,loginOpen=false;
 const votes=new Map(),counts=new Map(),prov=new Map(),clips=new Map(),videos=new Map();
 let day=null,pending=false,dayChosen=false;
 
@@ -115,6 +115,7 @@ function topBox(){
   if(!sb&&setupMsg) return `<p class="note warn">${esc(setupMsg)}</p>`;
   if(!sb) return "";
   if(loginOpen&&!me) return `<form class="note login" id="loginForm"><strong>Experten-Login</strong><input type="email" name="email" autocomplete="username" placeholder="E-Mail" required><input type="password" name="pw" autocomplete="current-password" placeholder="Passwort" required><button class="btn" type="submit">Anmelden</button><span id="loginMsg" class="wait"></span></form>`;
+  if(!online&&!tried) return `<p class="note">Lade Bewertungen …</p>`;
   if(!online) return `<p class="note warn">Die Bewertungen konnten gerade nicht geladen werden. Es wird automatisch neu versucht.${lastErr?`<br><small>Fehler: ${esc(lastErr)}</small>`:""}</p>`;
   if(me&&!isExpert()) return `<p class="note warn">Du bist angemeldet, aber nicht als Experte eingetragen. Ein Experte kann dich in Supabase in die Tabelle „experts“ aufnehmen.</p>`;
   if(isExpert()){const others=experts.filter(u=>u!==me).map(u=>names[u]||"Experte");return `<p class="note">Du bewertest als ${esc(names[me]||"Experte")}${others.length?` mit ${esc(others.join(" und "))}`:""}. Deine Note sehen die anderen erst, wenn alle drei abgestimmt haben.</p>`}
@@ -218,8 +219,9 @@ view.addEventListener("submit",async ev=>{
   ev.preventDefault();
   const f=new FormData(ev.target),msg=document.getElementById("loginMsg");
   msg.textContent="Melde an …";
-  const {error}=await sb.auth.signInWithPassword({email:String(f.get("email")).trim(),password:String(f.get("pw"))});
-  if(error){msg.textContent="Anmeldung fehlgeschlagen. E-Mail oder Passwort stimmt nicht.";return}
+  let error;
+  try{({error}=await timeout(sb.auth.signInWithPassword({email:String(f.get("email")).trim(),password:String(f.get("pw"))})))}catch(e){error=e}
+  if(error){msg.textContent=/Zeitüberschreitung/.test(error.message||"")?"Keine Antwort vom Server. Bitte Seite neu laden und noch einmal versuchen.":"Anmeldung fehlgeschlagen. E-Mail oder Passwort stimmt nicht.";return}
   loginOpen=false;
 });
 
@@ -246,6 +248,7 @@ view.addEventListener("change",async ev=>{
     if(error) flash("Stelle nicht gespeichert."); else loadDb();}
 });
 
+const timeout=(p,ms=15000)=>Promise.race([p,new Promise((_,rej)=>setTimeout(()=>rej(new Error("Zeitüberschreitung: Die Datenbank hat nicht geantwortet")),ms))]);
 async function all(q){ // holt alle Zeilen, auch über 1000 hinaus
   const out=[];for(let i=0;;i+=1000){const {data,error}=await q().range(i,i+999);if(error) throw error;out.push(...data);if(data.length<1000) return out}
 }
@@ -253,21 +256,21 @@ let loading=false;
 async function loadDb(){
   if(!sb||loading) return;loading=true;
   try{
-    const pr=await sb.rpc("provisional_scores").then(r=>r.error?[]:r.data||[],()=>[]);
+    const pr=await timeout(sb.rpc("provisional_scores").then(r=>r.error?[]:r.data||[],()=>[]));
     prov.clear();for(const x of pr) prov.set(Number(x.goal_id),{n:x.n,avg:Number(x.avg_score)});
-    const [ex,vs,cn,cl,vi]=await Promise.all([
+    const [ex,vs,cn,cl,vi]=await timeout(Promise.all([
       all(()=>sb.from("experts").select("user_id,name").order("user_id")),
       all(()=>sb.from("votes").select("goal_id,user_id,score").order("goal_id")),
       sb.rpc("vote_counts").then(r=>{if(r.error) throw r.error;return r.data}),
       all(()=>sb.from("clips").select("goal_id,seconds").order("goal_id")),
-      all(()=>sb.from("videos").select("match_id,url").order("match_id"))]);
+      all(()=>sb.from("videos").select("match_id,url").order("match_id"))]));
     experts=ex.map(x=>x.user_id);names={};for(const x of ex) names[x.user_id]=x.name;
     votes.clear();for(const x of vs){if(!experts.includes(x.user_id)) continue;const m=votes.get(x.goal_id)||new Map();m.set(x.user_id,x.score);votes.set(x.goal_id,m)}
     counts.clear();for(const x of cn||[]) counts.set(Number(x.goal_id),x.n);
     clips.clear();for(const x of cl) clips.set(Number(x.goal_id),x.seconds);
     videos.clear();for(const x of vi) videos.set(Number(x.match_id),x.url);
-    online=true;lastErr="";
-  }catch(e){online=false;lastErr=[e&&e.code,e&&(e.message||e.msg||e.error_description),e&&e.hint].filter(Boolean).join(" · ")||String(e)}
+    online=true;tried=true;lastErr="";
+  }catch(e){online=false;tried=true;lastErr=[e&&e.code,e&&(e.message||e.msg||e.error_description),e&&e.hint].filter(Boolean).join(" · ")||String(e)}
   loading=false;
   if(!dayChosen) day=pickDay();
   render();
@@ -312,9 +315,10 @@ async function start(){
   else if(!window.supabase) setupMsg="Die Datenbank-Bibliothek (supabase.js) konnte nicht geladen werden. Prüfe, ob supabase.js und 591.supabase.js im Repository liegen, und lade die Seite neu.";
   if(setupMsg){setRole();route();liveTick();return}
   try{
-    sb=window.supabase.createClient(CFG.url,CFG.key);
+    sb=window.supabase.createClient(CFG.url,CFG.key,{auth:{lock:async(_name,_timeout,fn)=>await fn()}});
     const {data}=await sb.auth.getSession();me=data.session?.user?.id||null;
   }catch(e){sb=null;setupMsg="Verbindung zur Datenbank fehlgeschlagen: "+(e&&e.message||e);setRole();route();liveTick();return}
+  render(); // zeigt "Lade Bewertungen …", bis die Datenbank antwortet
   sb.auth.onAuthStateChange((_e,session)=>{const id=session?.user?.id||null;if(id!==me){me=id;dayChosen=false;loadDb()}});
   await loadDb();
   liveTick();
