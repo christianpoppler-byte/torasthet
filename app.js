@@ -10,7 +10,7 @@ const when=d=>{const [y,mo,da]=d.slice(0,10).split("-").map(Number);const w=new 
 const pts=n=>n===0?0:n<=3?0.5:n<=6?1:n<=9?1.5:2;
 const view=document.getElementById("view");
 
-let setupMsg="",M=[],sb=null,me=null,experts=[],names={},online=false,loginOpen=false;
+let lastErr="",setupMsg="",M=[],sb=null,me=null,experts=[],names={},online=false,loginOpen=false;
 const votes=new Map(),counts=new Map(),prov=new Map(),clips=new Map(),videos=new Map();
 let day=null,pending=false,dayChosen=false;
 
@@ -115,7 +115,7 @@ function topBox(){
   if(!sb&&setupMsg) return `<p class="note warn">${esc(setupMsg)}</p>`;
   if(!sb) return "";
   if(loginOpen&&!me) return `<form class="note login" id="loginForm"><strong>Experten-Login</strong><input type="email" name="email" autocomplete="username" placeholder="E-Mail" required><input type="password" name="pw" autocomplete="current-password" placeholder="Passwort" required><button class="btn" type="submit">Anmelden</button><span id="loginMsg" class="wait"></span></form>`;
-  if(!online) return `<p class="note warn">Die Bewertungen konnten gerade nicht geladen werden. Es wird automatisch neu versucht.</p>`;
+  if(!online) return `<p class="note warn">Die Bewertungen konnten gerade nicht geladen werden. Es wird automatisch neu versucht.${lastErr?`<br><small>Fehler: ${esc(lastErr)}</small>`:""}</p>`;
   if(me&&!isExpert()) return `<p class="note warn">Du bist angemeldet, aber nicht als Experte eingetragen. Ein Experte kann dich in Supabase in die Tabelle „experts“ aufnehmen.</p>`;
   if(isExpert()){const others=experts.filter(u=>u!==me).map(u=>names[u]||"Experte");return `<p class="note">Du bewertest als ${esc(names[me]||"Experte")}${others.length?` mit ${esc(others.join(" und "))}`:""}. Deine Note sehen die anderen erst, wenn alle drei abgestimmt haben.</p>`}
   return "";
@@ -266,8 +266,8 @@ async function loadDb(){
     counts.clear();for(const x of cn||[]) counts.set(Number(x.goal_id),x.n);
     clips.clear();for(const x of cl) clips.set(Number(x.goal_id),x.seconds);
     videos.clear();for(const x of vi) videos.set(Number(x.match_id),x.url);
-    online=true;
-  }catch(e){online=false}
+    online=true;lastErr="";
+  }catch(e){online=false;lastErr=[e&&e.code,e&&(e.message||e.msg||e.error_description),e&&e.hint].filter(Boolean).join(" · ")||String(e)}
   loading=false;
   if(!dayChosen) day=pickDay();
   render();
