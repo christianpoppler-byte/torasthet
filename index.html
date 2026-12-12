@@ -42,13 +42,14 @@ button{cursor:pointer}
 nav{display:flex;gap:4px;overflow-x:auto}
 nav a{flex:none;color:#fff;text-decoration:none;padding:10px 16px;border-radius:10px 10px 0 0;font-weight:600;min-height:44px}
 nav a[aria-current=page]{background:var(--bg);color:var(--ink)}
+@media(max-width:480px){nav{gap:0}nav a{padding:10px 8px;font-size:14.5px}}
 </style>
 <header class="top">
  <div class="wrap">
   <h1>Der Torästhet</h1>
   <p>Drei Experten bewerten jedes Bundesliga-Tor nach Schönheit. Erst wenn alle drei abgestimmt haben, sieht es auch die Community.</p>
   <div class="stats" id="stats"><span><b id="sGoals">370</b>Tore</span><span><b id="sDone">–</b>fertig bewertet</span><button class="role" id="role" type="button">Verbinde …</button></div>
-  <nav aria-label="Bereiche"><a href="#spiele">Spiele</a><a href="#tabelle">Ästhetiktabelle</a><a href="#torjaeger">Torjäger</a><a href="#regeln">Regeln</a></nav>
+  <nav aria-label="Bereiche"><a href="#spieltag">Spieltag</a><a href="#tabelle">Tabelle</a><a href="#torjaeger">Torjäger</a><a href="#experten">Experten</a><a href="#regeln">Regeln</a></nav>
  </div>
 </header>
 
@@ -69,6 +70,10 @@ main{padding:18px 0 48px}
 .score .real{font-size:30px;font-weight:700;line-height:1}
 .score .ae{display:block;font-size:15px;color:var(--hot);font-weight:700;white-space:nowrap}
 .meta{padding:0 16px 10px;font-size:13px;color:var(--mute);display:flex;flex-wrap:wrap;gap:4px 14px}
+.livebadge{background:var(--hot);color:#fff;font-weight:700;font-size:12px;border-radius:4px;padding:1px 6px;animation:pulse 1.6s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.55}}
+.watch{margin-left:auto;color:var(--hot);font-weight:600;text-decoration:none;white-space:nowrap}
+.watch:hover{text-decoration:underline}
 .vid{display:flex;gap:8px;padding:0 16px 12px;flex-wrap:wrap}
 .vid input{flex:1 1 220px;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--bg);font-size:16px}
 .goal{border-top:1px solid var(--line);padding:12px 16px}
@@ -79,7 +84,8 @@ main{padding:18px 0 48px}
 .gside{color:var(--mute);font-size:14px}
 .tag{font-size:12px;border:1px solid var(--line);border-radius:6px;padding:0 6px;color:var(--mute)}
 .gres{margin-left:auto;display:flex;gap:6px;align-items:center}
-.card{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:18px;min-width:34px;height:34px;display:inline-grid;place-items:center;border-radius:6px;background:var(--hotbg);color:var(--hot)}
+.card{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:18px;min-width:38px;height:34px;display:inline-flex;align-items:center;justify-content:center;gap:1px;padding:0 4px;border-radius:6px;background:var(--hotbg);color:var(--hot)}
+.card sub{font-family:Barlow,sans-serif;font-size:10px;font-weight:600;color:var(--mute);vertical-align:baseline;position:relative;top:4px}
 .pts{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:20px;color:var(--ink);margin-left:4px;white-space:nowrap}
 .wait{font-size:14px;color:var(--mute)}
 .rate{display:grid;grid-template-columns:repeat(11,minmax(0,1fr));gap:4px;margin-top:10px}
@@ -100,6 +106,21 @@ th{font-size:13px;color:var(--mute);font-weight:600}
 td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}
 td.big{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:19px}
 tr:last-child td{border-bottom:0}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;margin:0 0 12px}
+.seg button{min-height:40px;border:0;background:var(--card);padding:6px 14px;font-weight:600}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+th.sep,td.sep{border-left:2px solid var(--line)}
+.up{color:light-dark(#0e7a3e,#4cd38a);font-weight:700}.down{color:var(--hot);font-weight:700}.same{color:var(--mute)}
+.experts{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr))}
+.ex{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;border-top:6px solid var(--club)}
+.ex .ini{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;background:var(--club);color:#fff;font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:28px}
+.ex h3{font-size:26px;margin:10px 0 0;line-height:1.1}
+.ex .club{color:var(--mute);font-size:14px;margin:0 0 8px}
+.ex p{margin:0 0 12px}
+.ex dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:0;border-top:1px solid var(--line);padding-top:10px}
+.ex dt{font-size:12px;color:var(--mute)}.ex dd{margin:0;font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:22px}
+.badge{display:inline-block;font-size:12px;font-weight:600;background:var(--hotbg);color:var(--hot);border-radius:99px;padding:2px 10px;margin-bottom:8px}
+
 @media(max-width:480px){.sun{display:none}th,td{padding:9px 6px}}
 .rules h2{font-size:26px;margin:18px 0 6px}
 .rules li{margin:4px 0}

@@ -19,8 +19,9 @@ function gs(g){
   const n=counts.get(g.id)||0;
   const mine=me?vs.get(me):undefined;
   if(n<3||vs.size<3) return {done:false,count:n,mine};
-  const each=[...vs.values()].slice(0,3), avg=each.reduce((a,b)=>a+b,0)/3, note=Math.round(avg);
-  return {done:true,count:3,avg,note,p:pts(note),each,mine};
+  const pairs=[...vs.entries()].slice(0,3).sort((x,y)=>(names[x[0]]||"").localeCompare(names[y[0]]||""));
+  const each=pairs.map(x=>x[1]), avg=each.reduce((a,b)=>a+b,0)/3, note=Math.round(avg);
+  return {done:true,count:3,avg,note,p:pts(note),each,pairs,mine};
 }
 function evalMatch(m){
   if(!m.fin) return null;
@@ -28,6 +29,7 @@ function evalMatch(m){
   for(const g of m.g){const s=gs(g);if(!s.done) return null;a[g.s]+=s.p}
   return a;
 }
+const ini=u=>((names[u]||"?").trim()[0]||"?").toUpperCase();
 const isExpert=()=>!!me&&experts.includes(me);
 
 function videoId(m){
@@ -56,12 +58,12 @@ function setRole(){
   r.textContent=me?(isExpert()?`${names[me]||"Experte"} · Abmelden`:"Abmelden"):"Experten-Login";
 }
 
-function openCount(md){let o=0,mine=0;for(const m of M) if(m.md===md&&m.fin) for(const g of m.g){const s=gs(g);if(!s.done) o++;if(isExpert()&&s.mine===undefined) mine++}return {o,mine}}
+function openCount(md){let o=0,mine=0;for(const m of M) if(m.md===md&&(m.fin||isLiveWindow(m))) for(const g of m.g){const s=gs(g);if(!s.done) o++;if(isExpert()&&s.mine===undefined) mine++}return {o,mine}}
 
 function renderDays(){
   const mds=[...new Set(M.map(m=>m.md))];
   return `<div class="days" role="group" aria-label="Spieltag">`+mds.map(md=>{
-    const {o,mine}=openCount(md), any=M.some(m=>m.md===md&&m.fin);
+    const {o,mine}=openCount(md), any=M.some(m=>m.md===md&&(m.fin||isLiveWindow(m)));
     const sub=!any?"offen":isExpert()?(mine?`${mine} für dich`:"✓ erledigt"):(o?`${o} offen`:"✓ fertig");
     return `<button data-day="${md}" aria-pressed="${md===day}"><span class="num">${md}.</span><small>${sub}</small></button>`}).join("")+`</div>`;
 }
@@ -72,10 +74,10 @@ function renderGoal(m,g){
   const name=link?`<a href="${esc(link)}" target="_blank" rel="noopener">${esc(g.n)}</a>`:esc(g.n);
   const tags=(g.og?`<span class="tag">Eigentor</span>`:"")+(g.pen?`<span class="tag">Elfmeter</span>`:"");
   let res="";
-  if(s.done) res=`<span class="gres">${s.each.map(v=>`<span class="card">${v}</span>`).join("")}<span class="pts">= ${de(s.p)}</span></span>`;
+  if(s.done) res=`<span class="gres">${s.pairs.map(([u,v])=>`<span class="card" title="${esc(names[u]||"Experte")}: ${v}">${v}<sub>${esc(ini(u))}</sub></span>`).join("")}<span class="pts">= ${de(s.p)}</span></span>`;
   else if(online) res=`<span class="gres wait">${s.count}/3 Experten</span>`;
   let tools="";
-  if(isExpert()&&m.fin){
+  if(isExpert()&&(m.fin||isLiveWindow(m))){
     tools=`<div class="rate" role="group" aria-label="Deine Note für ${esc(g.n)}">`+Array.from({length:11},(_,i)=>`<button data-g="${g.id}" data-m="${m.id}" data-v="${i}" aria-pressed="${s.mine===i}">${i}</button>`).join("")+`</div>`+
       `<label class="clip">Stelle im Video (m:ss) <input inputmode="numeric" data-clip="${g.id}" value="${esc(fmtT(clips.get(g.id)))}" placeholder="1:42"></label>`;
   }
@@ -85,13 +87,15 @@ function renderGoal(m,g){
 
 function renderMatch(m){
   const e=evalMatch(m);
-  const real=m.fin?`${m.r[0]}:${m.r[1]}`:"–:–";
+  const live=isLiveWindow(m), last=m.g.at(-1);
+  const real=m.fin?`${m.r[0]}:${m.r[1]}`:live?`${last?m.g.filter(g=>g.s===0).length:0}:${last?m.g.filter(g=>g.s===1).length:0}`:"–:–";
   const ae=e?`<span class="ae">Ästhetik ${de(e[0])}:${de(e[1])}</span>`:"";
   const id=videoId(m), manual=videos.get(m.id)||"";
-  const vid=isExpert()&&m.fin?`<div class="vid"><input type="url" data-vid="${m.id}" value="${esc(manual)}" placeholder="${m.yt?"Automatisch gefunden. Anderen Link hier einfügen":"YouTube-Link zur Zusammenfassung"}" aria-label="YouTube-Link zur Zusammenfassung ${esc(sn(m.h))} gegen ${esc(sn(m.a))}">${id?`<a class="btn alt" href="https://www.youtube.com/watch?v=${esc(id)}" target="_blank" rel="noopener">Video ansehen</a>`:""}</div>`:"";
-  const st=!m.fin?"noch nicht gespielt":e?"fertig bewertet":m.g.length?"Bewertung läuft":"";
+  const vid=isExpert()&&m.fin?`<div class="vid"><input type="url" data-vid="${m.id}" value="${esc(manual)}" placeholder="${m.yt?"Automatisch gefunden. Anderen Link hier einfügen":"YouTube-Link zur Zusammenfassung"}" aria-label="YouTube-Link zur Zusammenfassung ${esc(sn(m.h))} gegen ${esc(sn(m.a))}"></div>`:"";
+  const watch=id?`<a class="watch" href="https://www.youtube.com/watch?v=${esc(id)}" target="_blank" rel="noopener">▶ Zusammenfassung ansehen</a>`:"";
+  const st=live?`<span class="livebadge">LIVE</span>`:!m.fin?"noch nicht gespielt":e?"fertig bewertet":m.g.length?"Bewertung läuft":"";
   const vidNote=m.fin&&!id&&m.g.length?" · noch kein Video":"";
-  return `<article class="match"><div class="mh"><span class="t">${esc(sn(m.h))}</span><span class="score"><span class="real num">${real}</span>${ae}</span><span class="t t2">${esc(sn(m.a))}</span></div><div class="meta"><span>${when(m.d)}</span><span>${st}${vidNote}</span></div>${vid}${m.g.map(g=>renderGoal(m,g)).join("")}</article>`;
+  return `<article class="match"><div class="mh"><span class="t">${esc(sn(m.h))}</span><span class="score"><span class="real num">${real}</span>${ae}</span><span class="t t2">${esc(sn(m.a))}</span></div><div class="meta"><span>${when(m.d)}</span><span>${st}${vidNote}</span>${watch}</div>${vid}${m.g.map(g=>renderGoal(m,g)).join("")}</article>`;
 }
 
 function topBox(){
@@ -106,19 +110,30 @@ function topBox(){
 function renderSpiele(){
   const ms=M.filter(m=>m.md===day);
   view.innerHTML=topBox()+renderDays()+ms.map(renderMatch).join("");
-  const b=view.querySelector(`.days [aria-pressed=true]`);if(b) b.scrollIntoView({block:"nearest",inline:"center"});
+  const c=view.querySelector(".days"),b=c&&c.querySelector("[aria-pressed=true]");
+  if(b) c.scrollLeft=b.offsetLeft-c.offsetLeft-(c.clientWidth-b.offsetWidth)/2;
 }
 
-function table(){
-  const T={};const row=t=>T[t]||(T[t]={t,sp:0,s:0,u:0,n:0,tf:0,ta:0,p:0});
-  let n=0,all=0;
-  for(const m of M){if(!m.fin) continue;all++;const e=evalMatch(m);if(!e) continue;n++;
-    const h=row(m.h),a=row(m.a);h.sp++;a.sp++;h.tf+=e[0];h.ta+=e[1];a.tf+=e[1];a.ta+=e[0];
-    if(e[0]>e[1]){h.s++;h.p+=3;a.n++}else if(e[0]<e[1]){a.s++;a.p+=3;h.n++}else{h.u++;a.u++;h.p++;a.p++}}
+let sortBy="ae";
+function standings(score){ // score(m) -> [heim, gast] oder null
+  const T={};for(const m of M){T[m.h]??={t:m.h,sp:0,tf:0,ta:0,p:0};T[m.a]??={t:m.a,sp:0,tf:0,ta:0,p:0}}
+  for(const m of M){const e=score(m);if(!e) continue;const h=T[m.h],a=T[m.a];h.sp++;a.sp++;h.tf+=e[0];h.ta+=e[1];a.tf+=e[1];a.ta+=e[0];
+    if(e[0]>e[1]) h.p+=3; else if(e[0]<e[1]) a.p+=3; else {h.p++;a.p++}}
   const rows=Object.values(T).sort((x,y)=>y.p-x.p||(y.tf-y.ta)-(x.tf-x.ta)||y.tf-x.tf||sn(x.t).localeCompare(sn(y.t)));
-  const body=rows.map((r,i)=>`<tr><td class="r">${i+1}</td><td>${esc(sn(r.t))}</td><td class="r">${r.sp}</td><td class="r sun">${r.s}</td><td class="r sun">${r.u}</td><td class="r sun">${r.n}</td><td class="r">${de(r.tf)}:${de(r.ta)}</td><td class="r">${(r.tf-r.ta>0?"+":"")+de(r.tf-r.ta)}</td><td class="r big">${r.p}</td></tr>`).join("");
-  view.innerHTML=`<h2>Ästhetiktabelle</h2><p class="note">${n} von ${all} Spielen fertig bewertet. Ein Spiel zählt, sobald alle seine Tore von allen drei Experten bewertet sind.</p>`+
-   (rows.length?`<div class="scroll"><table><thead><tr><th class="r">#</th><th>Verein</th><th class="r">Sp</th><th class="r sun">S</th><th class="r sun">U</th><th class="r sun">N</th><th class="r">Tore</th><th class="r">Diff</th><th class="r">Pkt</th></tr></thead><tbody>${body}</tbody></table></div>`:`<p class="note">Noch kein Spiel fertig bewertet.</p>`);
+  rows.forEach((r,i)=>r.rank=i+1);return Object.fromEntries(rows.map(r=>[r.t,r]));
+}
+function table(){
+  const real=standings(m=>m.fin&&m.r?m.r:null);
+  const ae=standings(evalMatch);
+  let n=0,all=0;for(const m of M){if(!m.fin) continue;all++;if(evalMatch(m)) n++}
+  // bei gleichen Ästhetik-Werten entscheidet der echte Platz
+  const aeRank=Object.values(ae).sort((x,y)=>x.rank-y.rank||real[x.t].rank-real[y.t].rank);aeRank.forEach((r,i)=>r.rank=i+1);
+  const rows=Object.keys(real).sort((x,y)=>sortBy==="real"?real[x].rank-real[y].rank:ae[x].rank-ae[y].rank);
+  const diff=t=>{const d=real[t].rank-ae[t].rank;return d>0?`<span class="up" title="${d} Plätze besser als echt">▲${d}</span>`:d<0?`<span class="down" title="${-d} Plätze schlechter als echt">▼${-d}</span>`:`<span class="same">=</span>`};
+  const body=rows.map(t=>{const a=ae[t],r=real[t];return `<tr><td class="r big">${sortBy==="real"?r.rank:a.rank}</td><td>${esc(sn(t))}</td><td class="r sun">${a.sp}</td><td class="r">${de(a.tf)}:${de(a.ta)}</td><td class="r big">${a.p}</td><td class="r sep">${r.rank}.</td><td class="r sun">${r.p}</td><td class="r">${diff(t)}</td></tr>`}).join("");
+  view.innerHTML=`<h2>Ästhetiktabelle und echte Tabelle</h2><p class="note">Links die Ästhetiktabelle aus ${n} von ${all} fertig bewerteten Spielen, rechts die echte Bundesliga-Tabelle nach ${all} Spielen. ▲ heißt: In der Ästhetik steht der Verein besser als in Wirklichkeit.</p>
+  <div class="seg" role="group" aria-label="Sortieren nach"><button data-sort="ae" aria-pressed="${sortBy==="ae"}">Nach Ästhetik</button><button data-sort="real" aria-pressed="${sortBy==="real"}">Nach echter Tabelle</button></div>
+  <div class="scroll"><table><thead><tr><th class="r">#</th><th>Verein</th><th class="r sun">Sp</th><th class="r">Ästh. Tore</th><th class="r">Ästh. Pkt</th><th class="r sep">Echt</th><th class="r sun">Echt Pkt</th><th class="r">±</th></tr></thead><tbody>${body}</tbody></table></div>`;
 }
 
 function scorers(){
@@ -130,6 +145,26 @@ function scorers(){
    (rows.length?`<div class="scroll"><table><thead><tr><th class="r">#</th><th>Spieler</th><th>Verein</th><th class="r">Tore</th><th class="r sun">Beste Note</th><th class="r">Punkte</th></tr></thead><tbody>${rows.map((r,i)=>`<tr><td class="r">${i+1}</td><td>${esc(r.n)}</td><td>${esc(sn(r.t))}</td><td class="r">${r.c}</td><td class="r sun">${r.best}</td><td class="r big">${de(r.p)}</td></tr>`).join("")}</tbody></table></div>`:`<p class="note">Noch kein Tor fertig bewertet.</p>`);
 }
 
+const BIO=[
+ {key:"andre",name:"André",club:"Schalke 04",color:"#0055a5",text:"Obwohl oder gerade weil er als Schalke-Fan leiderprobt ist, bewertet er strenger, als Felix Magath trainieren lässt."},
+ {key:"tilman",name:"Tilman",club:"VfB Stuttgart",color:"#e32219",text:"Der Philosoph unter den VfB-Fans. Für ihn ist Dennis Bergkamp der größere holländische Künstler als Van Gogh."},
+ {key:"chris",name:"Chris",club:"Stuttgarter Kickers",color:"#1d3f8f",text:"Vom Mainstream-Bayern-Fan zum Fußballromantiker bei den Stuttgarter Kickers. Für ihn ist der VAR der Gianni Infantino der Fußball-Ästhetik."}];
+const keyOf=n=>(n||"").normalize("NFKD").replace(/[̀-ͯ]/g,"").toLowerCase().trim();
+function expertsView(){
+  // Statistik nur aus fertig bewerteten Toren (die sieht jeder)
+  const st={};for(const u of experts) st[u]={n:0,sum:0,tens:0,zeros:0};
+  for(const m of M) for(const g of m.g){const s=gs(g);if(!s.done) continue;for(const [u,v] of s.pairs){const x=st[u];if(!x) continue;x.n++;x.sum+=v;if(v===10) x.tens++;if(v===0) x.zeros++}}
+  const avg=u=>st[u]&&st[u].n?st[u].sum/st[u].n:null;
+  const rated=experts.filter(u=>avg(u)!=null);
+  const strict=rated.length>1?rated.reduce((a,b)=>avg(b)<avg(a)?b:a):null, mild=rated.length>1?rated.reduce((a,b)=>avg(b)>avg(a)?b:a):null;
+  const cards=BIO.map(b=>{
+    const u=experts.find(x=>keyOf(names[x])===b.key), x=u?st[u]:null, a=u?avg(u):null;
+    const badge=u&&u===strict?`<span class="badge">Strengster Experte</span>`:u&&u===mild?`<span class="badge">Gnädigster Experte</span>`:"";
+    return `<article class="ex" style="--club:${b.color}"><div class="ini" aria-hidden="true">${b.name[0]}</div><h3>${esc(b.name)}</h3><p class="club">${esc(b.club)}</p>${badge}<p>${esc(b.text)}</p>
+    <dl><div><dt>Bewertete Tore</dt><dd>${x?x.n:0}</dd></div><div><dt>Ø-Note</dt><dd>${a!=null?de(Math.round(a*10)/10):"–"}</dd></div><div><dt>Zehner</dt><dd>${x?x.tens:0}</dd></div></dl></article>`}).join("");
+  view.innerHTML=`<h2>Die drei Experten</h2><p class="note">Die Zahlen zählen nur Tore, die alle drei schon bewertet haben.</p><div class="experts">${cards}</div>`;
+}
+
 function rules(){
   view.innerHTML=`<div class="rules"><h2>So wird bewertet</h2><ol><li>Jeder der drei Experten gibt jedem Tor eine Note von 0 bis 10, nur nach Ästhetik.</li><li>Aus den drei Noten wird der Durchschnitt gebildet und auf eine ganze Note gerundet.</li><li>Die Note bestimmt, wie viel das Tor zählt:</li></ol>
   <table class="ptab"><thead><tr><th>Note</th><th class="r">Das Tor zählt</th></tr></thead><tbody><tr><td>0</td><td class="r">0 Tore</td></tr><tr><td>1 bis 3</td><td class="r">0,5 Tore</td></tr><tr><td>4 bis 6</td><td class="r">1 Tor</td></tr><tr><td>7 bis 9</td><td class="r">1,5 Tore</td></tr><tr><td>10</td><td class="r">2 Tore</td></tr></tbody></table>
@@ -138,18 +173,19 @@ function rules(){
 }
 
 function route(){
-  const h=(location.hash||"#spiele").slice(1);
+  let h=(location.hash||"#spieltag").slice(1);if(h==="spiele") h="spieltag";
   document.querySelectorAll("nav a").forEach(a=>a.setAttribute("aria-current",a.getAttribute("href")==="#"+h?"page":"false"));
   if(!M.length) return;
-  if(h==="tabelle") table(); else if(h==="torjaeger") scorers(); else if(h==="regeln") rules(); else renderSpiele();
+  if(h==="tabelle") table(); else if(h==="torjaeger") scorers(); else if(h==="experten") expertsView(); else if(h==="regeln") rules(); else renderSpiele();
   stats();setRole();
 }
 const typing=()=>view.contains(document.activeElement)&&document.activeElement.tagName==="INPUT";
-function render(){if(typing()){pending=true;return}route()}
-view.addEventListener("focusout",()=>setTimeout(()=>{if(pending&&!typing()){pending=false;route()}},0));
+function render(){if(typing()){pending=true;return}const y=window.scrollY;route();window.scrollTo(0,y)}
+view.addEventListener("focusout",()=>setTimeout(()=>{if(pending&&!typing()){pending=false;render()}},0));
 addEventListener("hashchange",route);
 
 function pickDay(){
+  const lv=M.find(isLiveWindow);if(lv) return lv.md;
   const fin=M.filter(m=>m.fin).map(m=>m.md);if(!fin.length) return M[0]?.md??1;
   if(isExpert()) for(const md of [...new Set(fin)].sort((a,b)=>a-b)) if(openCount(md).mine) return md;
   return Math.max(...fin);
@@ -159,7 +195,7 @@ function flash(msg){const p=document.createElement("p");p.className="note warn";
 document.getElementById("role").addEventListener("click",async()=>{
   if(!sb) return;
   if(me){await sb.auth.signOut();return}
-  loginOpen=!loginOpen;location.hash="#spiele";route();
+  loginOpen=!loginOpen;if(location.hash&&location.hash!=="#spieltag"&&location.hash!=="#spiele") location.hash="#spieltag"; else route();
   const f=document.querySelector('#loginForm input');if(f) f.focus();
 });
 
@@ -174,7 +210,8 @@ view.addEventListener("submit",async ev=>{
 });
 
 view.addEventListener("click",async ev=>{
-  const d=ev.target.closest("[data-day]");if(d){day=Number(d.dataset.day);dayChosen=true;renderSpiele();return}
+  const d=ev.target.closest("[data-day]");if(d){day=Number(d.dataset.day);dayChosen=true;render();return}
+  const so=ev.target.closest("[data-sort]");if(so){sortBy=so.dataset.sort;render();return}
   const r=ev.target.closest("[data-v]");
   if(r&&sb&&isExpert()){const g=Number(r.dataset.g),v=Number(r.dataset.v);
     r.parentElement.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",b===r));
@@ -220,17 +257,47 @@ async function loadDb(){
   render();
 }
 
+// ---------- Live: Tore während des Spieltags direkt von OpenLigaDB ----------
+const kick=m=>new Date(m.d).getTime();
+const isLiveWindow=m=>!m.fin&&Date.now()>=kick(m)-60000&&Date.now()<=kick(m)+3*3600e3;
+function cleanName(n){n=(n||"").trim()||"Unbekannt";if(n.includes(",")){const [l,f]=n.split(",",2).map(x=>x.trim());n=`${f} ${l}`}
+  if(n.length>2&&n[1]==="."&&n[2]!==" ") n=n.slice(0,2)+" "+n.slice(2);return n.replace(/\s+/g," ").trim()}
+function convertOLG(raw){
+  return raw.map(m=>{let p=[0,0];const goals=[...(m.goals||[])].sort((a,b)=>((a.scoreTeam1||0)+(a.scoreTeam2||0))-((b.scoreTeam1||0)+(b.scoreTeam2||0))||(a.matchMinute||0)-(b.matchMinute||0)).map(g=>{
+      const s1=g.scoreTeam1||0,s2=g.scoreTeam2||0;const side=(s1===p[0]+1&&s2===p[1])?0:(s1===p[0]&&s2===p[1]+1)?1:(s1>p[0]?0:1);p=[s1,s2];
+      return {id:g.goalID,min:g.matchMinute||0,n:cleanName(g.goalGetterName),s:side,og:!!g.isOwnGoal,pen:!!g.isPenalty}});
+    const res=(m.matchResults||[]).find(r=>r.resultTypeID===2),fin=!!m.matchIsFinished;
+    return {id:m.matchID,md:m.group.groupOrderID,d:m.matchDateTime,h:m.team1.teamName,a:m.team2.teamName,fin,r:res?[res.pointsTeam1,res.pointsTeam2]:(fin?p:null),g:goals}});
+}
+let liveTimer=null,liveOk=true;
+async function liveTick(){
+  clearTimeout(liveTimer);
+  const soon=M.filter(m=>!m.fin&&Math.abs(Date.now()-kick(m))<4*3600e3);
+  if(!soon.length||!liveOk){liveTimer=setTimeout(liveTick,10*60e3);return}
+  const md=soon[0].md, season=Number(M[0].d.slice(0,4));
+  try{
+    const r=await fetch(`https://api.openligadb.de/getmatchdata/bl1/${season}/${md}`,{cache:"no-store"});
+    if(!r.ok) throw new Error(r.status);
+    const fresh=convertOLG(await r.json());let changed=false;
+    for(const f of fresh){const i=M.findIndex(m=>m.id===f.id);if(i<0) continue;const o=M[i];
+      if(JSON.stringify([o.fin,o.r,o.g])!==JSON.stringify([f.fin,f.r,f.g])){M[i]={...o,fin:f.fin,r:f.r,g:f.g};changed=true}}
+    if(changed) render();
+  }catch(e){liveOk=false;setTimeout(()=>{liveOk=true},30*60e3)}
+  if(M.some(isLiveWindow)){render();liveTimer=setTimeout(liveTick,60e3)} else liveTimer=setTimeout(liveTick,5*60e3);
+}
+
 async function start(){
   try{
     const r=await fetch("matches.json",{cache:"no-cache"});M=await r.json();
     const lm=r.headers.get("last-modified");if(lm) document.getElementById("stand").textContent="Stand: "+new Date(lm).toLocaleString("de-DE",{dateStyle:"short",timeStyle:"short"})+".";
   }catch(e){view.innerHTML=`<p class="note warn">Die Spieldaten konnten nicht geladen werden. Bitte Seite neu laden.</p>`;return}
   day=pickDay();route();
-  if(!CFG.url||!CFG.key||!window.supabase){setRole();route();return}
+  if(!CFG.url||!CFG.key||!window.supabase){setRole();route();liveTick();return}
   sb=window.supabase.createClient(CFG.url,CFG.key);
   const {data}=await sb.auth.getSession();me=data.session?.user?.id||null;
   sb.auth.onAuthStateChange((_e,session)=>{const id=session?.user?.id||null;if(id!==me){me=id;dayChosen=false;loadDb()}});
   await loadDb();
+  liveTick();
   setInterval(()=>{if(document.visibilityState==="visible") loadDb()},60000);
   document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible") loadDb()});
 }
