@@ -2,8 +2,11 @@ name: Spieldaten aktualisieren
 
 on:
   schedule:
-    # alle 3 Stunden (Zeit in UTC); holt neue Ergebnisse und sucht Highlight-Videos
+    # alle 3 Stunden (Zeit in UTC): Ergebnisse holen und Highlight-Videos suchen
     - cron: "17 */3 * * *"
+    # an Spieltagen zusätzlich alle 10 Minuten nur die Ergebnisse (Fr abends, Sa und So nachmittags/abends)
+    - cron: "*/10 19-22 * * 5"
+    - cron: "*/10 14-21 * * 6,0"
   workflow_dispatch:
 
 permissions:
@@ -24,7 +27,8 @@ jobs:
           python-version: "3.12"
       - name: Daten holen
         env:
-          YT_API_KEY: ${{ secrets.YT_API_KEY }}
+          # Videosuche nur im 3-Stunden-Takt und beim Start von Hand, damit das YouTube-Kontingent reicht
+          YT_API_KEY: ${{ (github.event_name != 'schedule' || github.event.schedule == '17 */3 * * *') && secrets.YT_API_KEY || '' }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: python3 scripts/update.py
@@ -39,4 +43,3 @@ jobs:
           git add matches.json
           git commit -m "Spieldaten aktualisiert"
           git push
-          
