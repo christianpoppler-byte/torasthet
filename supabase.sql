@@ -96,3 +96,71 @@ grant insert, update on public.votes, public.videos, public.clips to authenticat
 -- insert into public.experts (user_id, name) select id, 'Chris'  from auth.users where email = 'chris@example.com';
 -- insert into public.experts (user_id, name) select id, 'Name 2' from auth.users where email = 'freund1@example.com';
 -- insert into public.experts (user_id, name) select id, 'Name 3' from auth.users where email = 'freund2@example.com';
+
+-- ------------------------------------------------------------------
+-- Fan-Noten und Besucherzähler (Dezember 2026)
+-- Fans stimmen ohne Login ab: eine zufällige Geräte-ID pro Browser, eine Stimme pro Gerät und Tor.
+-- Die Tabellen sind nur über die Funktionen erreichbar (RLS an, keine Policies).
+
+create table if not exists public.community_votes (
+  goal_id bigint not null,
+  voter uuid not null,
+  score smallint not null check (score between 0 and 10),
+  updated_at timestamptz not null default now(),
+  primary key (goal_id, voter)
+);
+alter table public.community_votes enable row level security;
+
+create or replace function public.community_vote(p_goal bigint, p_voter uuid, p_score int)
+returns void language sql security definer set search_path = public as $$
+  insert into public.community_votes(goal_id, voter, score)
+  values (p_goal, p_voter, p_score)
+  on conflict (goal_id, voter) do update set score = excluded.score, updated_at = now();
+$$;
+
+create or replace function public.community_scores()
+returns table(goal_id bigint, n int, avg numeric) language sql stable security definer set search_path = public as $$
+  select c.goal_id, count(*)::int, round(avg(c.score), 2) from public.community_votes c group by c.goal_id
+$$;
+
+create or replace function public.my_community_votes(p_voter uuid)
+returns table(goal_id bigint, score smallint) language sql stable security definer set search_path = public as $$
+  select c.goal_id, c.score from public.community_votes c where c.voter = p_voter
+$$;
+
+create table if not exists public.site_visits (
+  day date not null default (now() at time zone 'Europe/Berlin')::date,
+  visitor uuid not null,
+  views int not null default 1,
+  first_seen timestamptz not null default now(),
+  last_seen timestamptz not null default now(),
+  primary key (day, visitor)
+);
+alter table public.site_visits enable row level security;
+
+create or replace function public.log_visit(p_visitor uuid)
+returns void language sql security definer set search_path = public as $$
+  insert into public.site_visits(day, visitor) values ((now() at time zone 'Europe/Berlin')::date, p_visitor)
+  on conflict (day, visitor) do update set views = public.site_visits.views + 1, last_seen = now();
+$$;
+
+create or replace function public.visit_stats()
+returns table(day date, besucher int, aufrufe int) language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_expert() then raise exception 'nur fuer Experten'; end if;
+  return query select v.day, count(*)::int, sum(v.views)::int from public.site_visits v group by v.day order by v.day desc;
+end $$;
+
+revoke all on function public.community_vote(bigint, uuid, int) from public;
+revoke all on function public.community_scores() from public;
+revoke all on function public.my_community_votes(uuid) from public;
+revoke all on function public.log_visit(uuid) from public;
+revoke all on function public.visit_stats() from public, anon;
+grant execute on function public.community_vote(bigint, uuid, int) to anon, authenticated;
+grant execute on function public.community_scores() to anon, authenticated;
+grant execute on function public.my_community_votes(uuid) to anon, authenticated;
+grant execute on function public.log_visit(uuid) to anon, authenticated;
+grant execute on function public.visit_stats() to authenticated;
+
+-- Besucher im SQL Editor ansehen:
+-- select day, count(*) as besucher, sum(views) as aufrufe from public.site_visits group by day order by day desc;

@@ -12,6 +12,10 @@ const view=document.getElementById("view");
 
 let tried=false,lastErr="",setupMsg="",M=[],sb=null,me=null,experts=[],names={},online=false,loginOpen=false;
 const votes=new Map(),counts=new Map(),prov=new Map(),clips=new Map(),videos=new Map();
+// Community: eine zufällige Geräte-ID statt Login, eine Stimme pro Gerät und Tor
+const community=new Map(),myC=new Map(),cOpen=new Set();let visitStats=null;
+const VOTER=(()=>{const mk=()=>crypto.randomUUID?crypto.randomUUID():"10000000-1000-4000-8000-100000000000".replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16));
+  try{let v=localStorage.getItem("torast_voter");if(!v||!/^[0-9a-f-]{36}$/i.test(v)){v=mk();localStorage.setItem("torast_voter",v)}return v}catch(e){return mk()}})();
 let day=null,pending=false,dayChosen=false;
 
 function gs(g){
@@ -94,7 +98,17 @@ function renderGoal(m,g){
       `<label class="clip">Stelle im Video (m:ss) <input inputmode="numeric" data-clip="${g.id}" value="${esc(fmtT(clips.get(g.id)))}" placeholder="1:42"></label>`;
   }
   const own=isExpert()&&!s.done&&s.mine!==undefined?` · deine Note ${s.mine}`:"";
-  return `<div class="goal"><div class="gh"><span class="gmin">${g.min}'</span><span class="gname">${name}</span><span class="gside">${esc(sn(side))}${own}</span>${tags}${res}</div>${tools}</div>`;
+  return `<div class="goal"><div class="gh"><span class="gmin">${g.min}'</span><span class="gname">${name}</span><span class="gside">${esc(sn(side))}${own}</span>${tags}${res}</div>${tools}${m.fin&&online?fanBox(g):""}</div>`;
+}
+
+const fanAvg=c=>de(Math.round(c.avg*10)/10);
+function fanBox(g){
+  const c=community.get(g.id), mine=myC.get(g.id);
+  const line=c&&c.n?`<span class="fan">Fans <b>${fanAvg(c)}</b> <small>(${c.n} ${c.n===1?"Stimme":"Stimmen"})</small></span>`:`<span class="fan">Fans: noch keine Stimme</span>`;
+  if(isExpert()) return `<div class="fanrow">${line}</div>`; // Experten stimmen nicht als Fans ab
+  if(mine!==undefined&&!cOpen.has(g.id)) return `<div class="fanrow">${line}<span class="fan">· deine Note ${mine}</span><button class="linkbtn" data-cedit="${g.id}">ändern</button></div>`;
+  if(!cOpen.has(g.id)) return `<div class="fanrow"><button class="fanbtn" data-copen="${g.id}">Deine Note als Fan</button>${c&&c.n?`<span class="fan">${c.n} ${c.n===1?"Fan hat":"Fans haben"} schon abgestimmt</span>`:""}</div>`;
+  return `<div class="fanrate"><span class="fan">Deine Note als Fan. Den Fan-Schnitt siehst du danach.</span><div class="rate fan-r" role="group" aria-label="Deine Fan-Note für ${esc(g.n)}">`+Array.from({length:11},(_,i)=>`<button data-cv="${g.id}" data-cval="${i}" aria-pressed="${mine===i}">${i}</button>`).join("")+`</div></div>`;
 }
 
 function renderMatch(m){
@@ -160,6 +174,14 @@ function scorers(){
    (rows.length?`<div class="scroll"><table><thead><tr><th class="r">#</th><th>Spieler</th><th>Verein</th><th class="r">Tore</th><th class="r sun">Beste Note</th><th class="r">Punkte</th></tr></thead><tbody>${rows.map((r,i)=>`<tr><td class="r">${i+1}</td><td>${esc(r.n)}</td><td>${esc(sn(r.t))}</td><td class="r">${r.c}</td><td class="r sun">${r.best}</td><td class="r big">${de(r.p)}</td></tr>`).join("")}</tbody></table></div>`:`<p class="note">Noch kein Tor fertig bewertet.</p>`);
 }
 
+function fansView(){
+  const PRIOR=5.5,K=3,rows=[];let tot=0;
+  for(const m of M) for(const g of m.g){const c=community.get(g.id);if(!c||!c.n) continue;tot+=c.n;rows.push({m,g,c,w:(c.avg*c.n+PRIOR*K)/(c.n+K),ex:gs(g)})}
+  rows.sort((a,b)=>b.w-a.w||b.c.n-a.c.n);
+  view.innerHTML=`<h2>Die schönsten Tore laut Fans</h2><p class="note">Hier zählt die Note der Besucher, nicht die der Experten. ${tot} Stimmen bisher. Damit ein Tor mit einer einzigen 10 nicht sofort ganz oben steht, wird jede Wertung mit drei gedachten Stimmen von 5,5 gemischt. Je mehr Fans abstimmen, desto weniger fällt das ins Gewicht.</p>`+
+   (rows.length?`<div class="scroll"><table><thead><tr><th class="r">#</th><th>Tor</th><th class="sun">Spiel</th><th class="r">Fans Ø</th><th class="r">Stimmen</th><th class="r">Experten</th></tr></thead><tbody>${rows.slice(0,50).map((r,i)=>`<tr><td class="r">${i+1}</td><td>${esc(r.g.n)} <small class="wait">${r.g.min}'</small></td><td class="sun">${esc(sn(r.m.h))} – ${esc(sn(r.m.a))}</td><td class="r big">${fanAvg(r.c)}</td><td class="r">${r.c.n}</td><td class="r">${r.ex.done?r.ex.note:"–"}</td></tr>`).join("")}</tbody></table></div>`:`<p class="note">Noch keine Fan-Stimmen. Unter jedem Tor eines beendeten Spiels kannst du selbst abstimmen.</p>`);
+}
+
 const BIO=[
  {key:"andre",name:"André",club:"Schalke 04",color:"#0055a5",text:"Obwohl oder gerade weil er als Schalke-Fan leiderprobt ist, bewertet er strenger, als Felix Magath trainieren lässt."},
  {key:"tilman",name:"Tilman",club:"VfB Stuttgart",color:"#e32219",text:"Der Philosoph unter den VfB-Fans. Für ihn ist Dennis Bergkamp der größere holländische Künstler als Van Gogh."},
@@ -177,21 +199,40 @@ function expertsView(){
     const badge=u&&u===strict?`<span class="badge">Strengster Experte</span>`:u&&u===mild?`<span class="badge">Gnädigster Experte</span>`:"";
     return `<article class="ex" style="--club:${b.color}"><div class="ini" aria-hidden="true">${b.name[0]}</div><h3>${esc(b.name)}</h3><p class="club">${esc(b.club)}</p>${badge}<p>${esc(b.text)}</p>
     <dl><div><dt>Bewertete Tore</dt><dd>${x?x.n:0}</dd></div><div><dt>Ø-Note</dt><dd>${a!=null?de(Math.round(a*10)/10):"–"}</dd></div><div><dt>Zehner</dt><dd>${x?x.tens:0}</dd></div></dl></article>`}).join("");
-  view.innerHTML=`<h2>Die drei Experten</h2><p class="note">Die Zahlen zählen nur Tore, die alle drei schon bewertet haben.</p><div class="experts">${cards}</div>`;
+  let vs="";
+  if(isExpert()){
+    if(!visitStats) vs=`<h2>Besucher</h2><p class="note">Lade Besucherzahlen …</p>`;
+    else if(visitStats.error) vs=`<h2>Besucher</h2><p class="note warn">Besucherzahlen konnten nicht geladen werden.</p>`;
+    else{const d=visitStats.rows,sum=(a,k)=>a.reduce((x,r)=>x+r[k],0),last7=d.slice(0,7);
+      vs=`<h2>Besucher <small class="wait">(nur für Experten sichtbar)</small></h2><p class="note">Ein Besucher ist ein Gerät pro Tag. Aufrufe zählt jedes Öffnen der Seite.</p>
+      <div class="vstats"><div><b>${d[0]&&d[0].day===todayStr()?d[0].besucher:0}</b>heute</div><div><b>${sum(last7,"besucher")}</b>letzte 7 Tage</div><div><b>${sum(d,"aufrufe")}</b>Aufrufe gesamt</div></div>`+
+      (d.length?`<div class="scroll"><table><thead><tr><th>Tag</th><th class="r">Besucher</th><th class="r">Aufrufe</th></tr></thead><tbody>${d.slice(0,30).map(r=>`<tr><td>${esc(r.day.split("-").reverse().join("."))}</td><td class="r">${r.besucher}</td><td class="r">${r.aufrufe}</td></tr>`).join("")}</tbody></table></div>`:"");}
+  }
+  view.innerHTML=`<h2>Die drei Experten</h2><p class="note">Die Zahlen zählen nur Tore, die alle drei schon bewertet haben.</p><div class="experts">${cards}</div>${vs}`;
+  if(isExpert()&&!visitStats) loadVisits();
+}
+
+const todayStr=()=>new Date().toLocaleDateString("sv-SE",{timeZone:"Europe/Berlin"});
+async function loadVisits(){
+  if(!sb) return;
+  const {data,error}=await sb.rpc("visit_stats");
+  visitStats=error?{error:true}:{rows:(data||[]).map(r=>({day:String(r.day),besucher:Number(r.besucher)||0,aufrufe:Number(r.aufrufe)||0}))};
+  if((location.hash||"").slice(1)==="experten") render();
 }
 
 function rules(){
   view.innerHTML=`<div class="rules"><h2>So wird bewertet</h2><ol><li>Jeder der drei Experten gibt jedem Tor eine Note von 0 bis 10, nur nach Ästhetik.</li><li>Aus den drei Noten wird der Durchschnitt gebildet und auf eine ganze Note gerundet.</li><li>Die Note bestimmt, wie viel das Tor zählt:</li></ol>
   <table class="ptab"><thead><tr><th>Note</th><th class="r">Das Tor zählt</th></tr></thead><tbody><tr><td>0</td><td class="r">0 Tore</td></tr><tr><td>1 bis 3</td><td class="r">0,5 Tore</td></tr><tr><td>4 bis 6</td><td class="r">1 Tor</td></tr><tr><td>7 bis 9</td><td class="r">1,5 Tore</td></tr><tr><td>10</td><td class="r">2 Tore</td></tr></tbody></table>
   <h2>Korrigiertes Ergebnis</h2><p>Statt 1 zählt jedes Tor so viel wie seine Wertung. Eigentore zählen für die Mannschaft, die davon profitiert. Aus den korrigierten Ergebnissen entstehen Ästhetiktabelle (3 Punkte für einen Sieg, 1 für ein Unentschieden) und Torjägerliste.</p>
-  <h2>Wer sieht was</h2><p>Sobald ein Experte abgestimmt hat, erscheint ein vorläufiges Ergebnis in Grau: der Schnitt der bisherigen Noten, aber nicht, wer was gegeben hat. Ein Experte sieht das vorläufige Ergebnis erst, wenn er selbst abgestimmt hat, damit sich niemand beeinflussen lässt. Die einzelnen Noten mit Kürzel erscheinen, wenn alle drei abgestimmt haben. Unbewertete Tore zählen im vorläufigen Ergebnis normal als 1 Tor. Ist ein Tor fertig bewertet, führt ein Tipp auf den Torschützen zum Zusammenfassungsvideo, an die Stelle des Tores, sobald ein Experte sie eingetragen hat.</p></div>`;
+  <h2>Wer sieht was</h2><p>Sobald ein Experte abgestimmt hat, erscheint ein vorläufiges Ergebnis in Grau: der Schnitt der bisherigen Noten, aber nicht, wer was gegeben hat. Ein Experte sieht das vorläufige Ergebnis erst, wenn er selbst abgestimmt hat, damit sich niemand beeinflussen lässt. Die einzelnen Noten mit Kürzel erscheinen, wenn alle drei abgestimmt haben. Unbewertete Tore zählen im vorläufigen Ergebnis normal als 1 Tor. Ist ein Tor fertig bewertet, führt ein Tipp auf den Torschützen zum Zusammenfassungsvideo, an die Stelle des Tores, sobald ein Experte sie eingetragen hat.</p>
+  <h2>Die Fan-Note</h2><p>Jeder Besucher kann jedem Tor eines beendeten Spiels selbst eine Note von 0 bis 10 geben, ohne Anmeldung, eine Stimme pro Gerät und Tor, später änderbar. Den Fan-Schnitt siehst du erst nach deiner eigenen Stimme. Die Fan-Note zählt nicht für Ästhetiktabelle und Torjäger. Dafür gibt es den eigenen Bereich „Fans“ mit den schönsten Toren laut Community.</p></div>`;
 }
 
 function route(){
   let h=(location.hash||"#spieltag").slice(1);if(h==="spiele") h="spieltag";
   document.querySelectorAll("nav a").forEach(a=>a.setAttribute("aria-current",a.getAttribute("href")==="#"+h?"page":"false"));
   if(!M.length) return;
-  if(h==="tabelle") table(); else if(h==="torjaeger") scorers(); else if(h==="experten") expertsView(); else if(h==="regeln") rules(); else renderSpiele();
+  if(h==="tabelle") table(); else if(h==="torjaeger") scorers(); else if(h==="experten") expertsView(); else if(h==="fans") fansView(); else if(h==="regeln") rules(); else renderSpiele();
   stats();setRole();
 }
 const typing=()=>view.contains(document.activeElement)&&document.activeElement.tagName==="INPUT";
@@ -228,6 +269,14 @@ view.addEventListener("submit",async ev=>{
 view.addEventListener("click",async ev=>{
   const d=ev.target.closest("[data-day]");if(d){day=Number(d.dataset.day);dayChosen=true;render();return}
   const so=ev.target.closest("[data-sort]");if(so){sortBy=so.dataset.sort;render();return}
+  const co=ev.target.closest("[data-copen]");if(co){cOpen.add(Number(co.dataset.copen));render();return}
+  const ce=ev.target.closest("[data-cedit]");if(ce){cOpen.add(Number(ce.dataset.cedit));render();return}
+  const cv=ev.target.closest("[data-cv]");
+  if(cv&&sb&&!isExpert()){const g=Number(cv.dataset.cv),v=Number(cv.dataset.cval);
+    cv.parentElement.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",b===cv));
+    const {error}=await sb.rpc("community_vote",{p_goal:g,p_voter:VOTER,p_score:v});
+    if(error){flash("Deine Fan-Note wurde nicht gespeichert. Bitte nochmal tippen.");return}
+    myC.set(g,v);cOpen.delete(g);await loadCommunity();render();return}
   const r=ev.target.closest("[data-v]");
   if(r&&sb&&isExpert()){const g=Number(r.dataset.g),v=Number(r.dataset.v);
     r.parentElement.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",b===r));
@@ -252,6 +301,14 @@ const timeout=(p,ms=15000)=>Promise.race([p,new Promise((_,rej)=>setTimeout(()=>
 async function all(q){ // holt alle Zeilen, auch über 1000 hinaus
   const out=[];for(let i=0;;i+=1000){const {data,error}=await q().range(i,i+999);if(error) throw error;out.push(...data);if(data.length<1000) return out}
 }
+async function loadCommunity(){
+  if(!sb) return;
+  try{
+    const [cs,mine]=await timeout(Promise.all([sb.rpc("community_scores"),sb.rpc("my_community_votes",{p_voter:VOTER})]));
+    if(!cs.error){community.clear();for(const x of cs.data||[]) community.set(Number(x.goal_id),{n:x.n,avg:Number(x.avg)})}
+    if(!mine.error){myC.clear();for(const x of mine.data||[]) myC.set(Number(x.goal_id),x.score)}
+  }catch(e){}
+}
 let loading=false;
 async function loadDb(){
   if(!sb||loading) return;loading=true;
@@ -269,6 +326,7 @@ async function loadDb(){
     counts.clear();for(const x of cn||[]) counts.set(Number(x.goal_id),x.n);
     clips.clear();for(const x of cl) clips.set(Number(x.goal_id),x.seconds);
     videos.clear();for(const x of vi) videos.set(Number(x.match_id),x.url);
+    await loadCommunity();
     online=true;tried=true;lastErr="";
   }catch(e){online=false;tried=true;lastErr=[e&&e.code,e&&(e.message||e.msg||e.error_description),e&&e.hint].filter(Boolean).join(" · ")||String(e)}
   loading=false;
@@ -318,8 +376,9 @@ async function start(){
     sb=window.supabase.createClient(CFG.url,CFG.key,{auth:{lock:async(_name,_timeout,fn)=>await fn()}});
     const {data}=await sb.auth.getSession();me=data.session?.user?.id||null;
   }catch(e){sb=null;setupMsg="Verbindung zur Datenbank fehlgeschlagen: "+(e&&e.message||e);setRole();route();liveTick();return}
+  sb.rpc("log_visit",{p_visitor:VOTER}).then(()=>{},()=>{}); // Besucherzähler, einmal pro Seitenaufruf
   render(); // zeigt "Lade Bewertungen …", bis die Datenbank antwortet
-  sb.auth.onAuthStateChange((_e,session)=>{const id=session?.user?.id||null;if(id!==me){me=id;dayChosen=false;loadDb()}});
+  sb.auth.onAuthStateChange((_e,session)=>{const id=session?.user?.id||null;if(id!==me){me=id;dayChosen=false;visitStats=null;loadDb()}});
   await loadDb();
   liveTick();
   setInterval(()=>{if(document.visibilityState==="visible") loadDb()},60000);

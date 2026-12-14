@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Der Torästhet</title>
-<meta name="description" content="Drei Experten bewerten jedes Bundesliga-Tor nach Schönheit. Mit Ästhetiktabelle und Ästhetik-Torjägerliste.">
+<meta name="description" content="Drei Experten bewerten jedes Bundesliga-Tor nach Schönheit, und die Fans stimmen mit ab. Mit Ästhetiktabelle und Ästhetik-Torjägerliste.">
 <meta name="theme-color" content="#0e6b3b">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -49,7 +49,7 @@ nav a[aria-current=page]{background:var(--bg);color:var(--ink)}
   <h1>Der Torästhet</h1>
   <p>Drei Experten bewerten jedes Bundesliga-Tor nach Schönheit. Grau heißt vorläufig, endgültig wird es, wenn alle drei abgestimmt haben.</p>
   <div class="stats" id="stats"><span><b id="sGoals">370</b>Tore</span><span><b id="sDone">–</b>fertig bewertet</span><button class="role" id="role" type="button">Verbinde …</button></div>
-  <nav aria-label="Bereiche"><a href="#spieltag">Spieltag</a><a href="#tabelle">Tabelle</a><a href="#torjaeger">Torjäger</a><a href="#experten">Experten</a><a href="#regeln">Regeln</a></nav>
+  <nav aria-label="Bereiche"><a href="#spieltag">Spieltag</a><a href="#tabelle">Tabelle</a><a href="#torjaeger">Torjäger</a><a href="#fans">Fans</a><a href="#experten">Experten</a><a href="#regeln">Regeln</a></nav>
  </div>
 </header>
 
@@ -97,6 +97,14 @@ main{padding:18px 0 48px}
 .rate button[aria-pressed=true]{background:var(--hot);border-color:var(--hot);color:#fff}
 .clip{display:flex;gap:8px;align-items:center;margin-top:8px;font-size:14px;color:var(--mute);flex-wrap:wrap}
 .clip input{width:90px;min-height:40px;border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:var(--bg);font-size:16px}
+.fanrow{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;margin-top:8px}
+.fan{font-size:14px;color:var(--mute)}
+.fan b{font-family:"Barlow Condensed",sans-serif;font-size:19px;color:var(--ink)}
+.fanbtn{min-height:36px;border:1px solid var(--line);background:var(--bg);border-radius:99px;padding:4px 14px;font-size:14px;font-weight:600}
+.linkbtn{background:none;border:0;padding:4px;min-height:32px;color:var(--mute);text-decoration:underline;font-size:14px}
+.fanrate{margin-top:8px}
+.fan-r{margin-top:4px}
+.fan-r button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
 @media(max-width:560px){.rate{grid-template-columns:repeat(6,minmax(0,1fr))}.mh .t{font-size:15px}}
 .btn{min-height:44px;border:0;border-radius:10px;padding:8px 16px;background:var(--ink);color:var(--bg);font-weight:600}
 .btn.alt{background:transparent;color:var(--ink);border:1px solid var(--line)}
@@ -123,6 +131,9 @@ th.sep,td.sep{border-left:2px solid var(--line)}
 .ex p{margin:0 0 12px}
 .ex dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:0;border-top:1px solid var(--line);padding-top:10px}
 .ex dt{font-size:12px;color:var(--mute)}.ex dd{margin:0;font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:22px}
+.vstats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 12px}
+.vstats div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:13px;color:var(--mute)}
+.vstats b{display:block;font-family:"Barlow Condensed",sans-serif;font-size:28px;color:var(--ink);line-height:1.1}
 .badge{display:inline-block;font-size:12px;font-weight:600;background:var(--hotbg);color:var(--hot);border-radius:99px;padding:2px 10px;margin-bottom:8px}
 
 @media(max-width:480px){.sun{display:none}th,td{padding:9px 6px}}
