@@ -12,10 +12,13 @@ const view=document.getElementById("view");
 
 let tried=false,lastErr="",setupMsg="",M=[],sb=null,me=null,experts=[],names={},online=false,loginOpen=false;
 const votes=new Map(),counts=new Map(),prov=new Map(),clips=new Map(),videos=new Map();
-// Community: eine zufällige Geräte-ID statt Login, eine Stimme pro Gerät und Tor
-const community=new Map(),myC=new Map(),cOpen=new Set();let visitStats=null;
-const VOTER=(()=>{const mk=()=>crypto.randomUUID?crypto.randomUUID():"10000000-1000-4000-8000-100000000000".replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16));
-  try{let v=localStorage.getItem("torast_voter");if(!v||!/^[0-9a-f-]{36}$/i.test(v)){v=mk();localStorage.setItem("torast_voter",v)}return v}catch(e){return mk()}})();
+// Community: ohne Anmeldung eine zufällige Geräte-ID, mit Anmeldung die Konto-ID (Benutzername + Passwort)
+const community=new Map(),myC=new Map(),cOpen=new Set();let visitStats=null,loginMode="login";
+const mkId=()=>crypto.randomUUID?crypto.randomUUID():"10000000-1000-4000-8000-100000000000".replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16));
+const DEVICE=()=>{try{let v=localStorage.getItem("torast_voter");if(!v||!/^[0-9a-f-]{36}$/i.test(v)){v=mkId();localStorage.setItem("torast_voter",v)}return v}catch(e){return mkId()}};
+let cAcc=(()=>{try{const a=JSON.parse(localStorage.getItem("torast_account")||"null");return a&&/^[0-9a-f-]{36}$/i.test(a.id)&&a.name?a:null}catch(e){return null}})();
+let VOTER=cAcc?cAcc.id:DEVICE();
+function setAccount(a){cAcc=a;try{if(a) localStorage.setItem("torast_account",JSON.stringify(a)); else{localStorage.removeItem("torast_account");localStorage.removeItem("torast_voter")}}catch(e){}VOTER=a?a.id:DEVICE()}
 let day=null,pending=false,dayChosen=false;
 
 function gs(g){
@@ -70,7 +73,7 @@ function stats(){
 function setRole(){
   const r=document.getElementById("role");
   if(!sb){r.textContent=setupMsg?"Nicht verbunden":"Verbinde …";return}
-  r.textContent=me?(isExpert()?`${names[me]||"Experte"} · Abmelden`:"Abmelden"):"Experten-Login";
+  r.textContent=me?(isExpert()?`${names[me]||"Experte"} · Abmelden`:"Abmelden"):cAcc?`${cAcc.name} · Abmelden`:"Anmelden";
 }
 
 function openCount(md){let o=0,mine=0;for(const m of M) if(m.md===md&&(m.fin||isLiveWindow(m))) for(const g of m.g){const s=gs(g);if(!s.done) o++;if(isExpert()&&s.mine===undefined) mine++}return {o,mine}}
@@ -128,7 +131,9 @@ function renderMatch(m){
 function topBox(){
   if(!sb&&setupMsg) return `<p class="note warn">${esc(setupMsg)}</p>`;
   if(!sb) return "";
-  if(loginOpen&&!me) return `<form class="note login" id="loginForm"><strong>Experten-Login</strong><input type="email" name="email" autocomplete="username" placeholder="E-Mail" required><input type="password" name="pw" autocomplete="current-password" placeholder="Passwort" required><button class="btn" type="submit">Anmelden</button><span id="loginMsg" class="wait"></span></form>`;
+  if(loginOpen&&!me&&!cAcc) return loginMode==="register"
+    ?`<form class="note login" id="loginForm" data-mode="register"><strong>Registrieren</strong><span class="wait">Such dir einen Benutzernamen aus (3 bis 20 Zeichen, Buchstaben, Zahlen, Punkt, Strich). Deine Community-Noten werden dann deinem Namen zugeordnet und sind auf jedem Gerät da.</span><input name="user" autocomplete="username" placeholder="Benutzername" minlength="3" maxlength="20" required><input type="password" name="pw" autocomplete="new-password" placeholder="Passwort (mindestens 6 Zeichen)" minlength="6" required><button class="btn" type="submit">Registrieren</button><span id="loginMsg" class="wait"></span><button class="linkbtn" type="button" data-lmode="login">Schon registriert? Anmelden</button></form>`
+    :`<form class="note login" id="loginForm" data-mode="login"><strong>Anmelden</strong><span class="wait">Community mit Benutzername, Experten mit ihrer E-Mail.</span><input name="user" autocomplete="username" placeholder="Benutzername oder E-Mail" required><input type="password" name="pw" autocomplete="current-password" placeholder="Passwort" required><button class="btn" type="submit">Anmelden</button><span id="loginMsg" class="wait"></span><button class="linkbtn" type="button" data-lmode="register">Neu hier? Mit Benutzername registrieren</button></form>`;
   if(!online&&!tried) return `<p class="note">Lade Bewertungen …</p>`;
   if(!online) return `<p class="note warn">Die Bewertungen konnten gerade nicht geladen werden. Es wird automatisch neu versucht.${lastErr?`<br><small>Fehler: ${esc(lastErr)}</small>`:""}</p>`;
   if(me&&!isExpert()) return `<p class="note warn">Du bist angemeldet, aber nicht als Experte eingetragen. Ein Experte kann dich in Supabase in die Tabelle „experts“ aufnehmen.</p>`;
@@ -245,7 +250,7 @@ function rules(){
   <table class="ptab"><thead><tr><th>Note</th><th class="r">Das Tor zählt</th></tr></thead><tbody><tr><td>0</td><td class="r">0 Tore</td></tr><tr><td>1 bis 3</td><td class="r">0,5 Tore</td></tr><tr><td>4 bis 6</td><td class="r">1 Tor</td></tr><tr><td>7 bis 9</td><td class="r">1,5 Tore</td></tr><tr><td>10</td><td class="r">2 Tore</td></tr></tbody></table>
   <h2>Korrigiertes Ergebnis</h2><p>Statt 1 zählt jedes Tor so viel wie seine Wertung. Eigentore zählen für die Mannschaft, die davon profitiert. Aus den korrigierten Ergebnissen entstehen Ästhetiktabelle (3 Punkte für einen Sieg, 1 für ein Unentschieden) und Torjägerliste.</p>
   <h2>Wer sieht was</h2><p>Sobald ein Experte abgestimmt hat, erscheint ein vorläufiges Ergebnis in Grau: der Schnitt der bisherigen Noten, aber nicht, wer was gegeben hat. Ein Experte sieht das vorläufige Ergebnis erst, wenn er selbst abgestimmt hat, damit sich niemand beeinflussen lässt. Die einzelnen Noten mit Kürzel erscheinen, wenn alle drei abgestimmt haben. Unbewertete Tore zählen im vorläufigen Ergebnis normal als 1 Tor. Ist ein Tor fertig bewertet, führt ein Tipp auf den Torschützen zum Zusammenfassungsvideo, an die Stelle des Tores, sobald ein Experte sie eingetragen hat.</p>
-  <h2>Die Community-Note</h2><p>Jeder Besucher kann jedem Tor eines beendeten Spiels selbst eine Note von 0 bis 10 geben, ohne Anmeldung, eine Stimme pro Gerät und Tor, später änderbar. Den Schnitt der Community siehst du erst nach deiner eigenen Stimme. Die Community-Note zählt nicht für Ästhetiktabelle und Torjäger. Dafür gibt es den eigenen Bereich „Community“ mit den schönsten Toren laut Community.</p>
+  <h2>Die Community-Note</h2><p>Jeder Besucher kann jedem Tor eines beendeten Spiels selbst eine Note von 0 bis 10 geben, eine Stimme pro Tor, später änderbar. Ohne Anmeldung zählt eine Stimme pro Gerät. Wer sich oben über „Anmelden“ mit einem Benutzernamen registriert, hat seine Noten auf jedem Gerät dabei. Experten melden sich über denselben Knopf mit ihrer E-Mail an und werden automatisch als Experten erkannt. Den Schnitt der Community siehst du erst nach deiner eigenen Stimme. Die Community-Note zählt nicht für Ästhetiktabelle und Torjäger. Dafür gibt es den eigenen Bereich „Community“ mit den schönsten Toren laut Community.</p>
   <h2>Tor des Spieltags</h2><p>Für jeden Spieltag gibt es zwei Tore des Spieltags. Bei den Experten gewinnt das fertig bewertete Tor mit dem höchsten Schnitt der drei Noten. In der Community gewinnt das Tor mit der besten Community-Note, gerechnet wie im Bereich „Community“: Jede Wertung wird mit drei gedachten Stimmen von 5,5 gemischt. Bei Gleichstand gewinnt das Tor mit mehr Stimmen bzw. das frühere Tor. Solange noch abgestimmt wird, ist es ein Zwischenstand.</p></div>`;
 }
 
@@ -264,7 +269,6 @@ addEventListener("hashchange",route);
 function pickDay(){
   const lv=M.find(isLiveWindow);if(lv) return lv.md;
   const fin=M.filter(m=>m.fin).map(m=>m.md);if(!fin.length) return M[0]?.md??1;
-  if(isExpert()) for(const md of [...new Set(fin)].sort((a,b)=>a-b)) if(openCount(md).mine) return md;
   return Math.max(...fin);
 }
 function flash(msg){const p=document.createElement("p");p.className="note warn";p.textContent=msg;view.prepend(p);setTimeout(()=>p.remove(),5000)}
@@ -272,22 +276,44 @@ function flash(msg){const p=document.createElement("p");p.className="note warn";
 document.getElementById("role").addEventListener("click",async()=>{
   if(!sb) return;
   if(me){await sb.auth.signOut();return}
-  loginOpen=!loginOpen;if(location.hash&&location.hash!=="#spieltag"&&location.hash!=="#spiele") location.hash="#spieltag"; else route();
+  if(cAcc){setAccount(null);dayChosen=false;day=pickDay();await loadCommunity();render();return}
+  loginOpen=!loginOpen;loginMode="login";if(location.hash&&location.hash!=="#spieltag"&&location.hash!=="#spiele") location.hash="#spieltag"; else route();
   const f=document.querySelector('#loginForm input');if(f) f.focus();
 });
 
 view.addEventListener("submit",async ev=>{
   if(ev.target.id!=="loginForm") return;
   ev.preventDefault();
-  const f=new FormData(ev.target),msg=document.getElementById("loginMsg");
-  msg.textContent="Melde an …";
-  let error;
-  try{({error}=await timeout(sb.auth.signInWithPassword({email:String(f.get("email")).trim(),password:String(f.get("pw"))})))}catch(e){error=e}
-  if(error){msg.textContent=/Zeitüberschreitung/.test(error.message||"")?"Keine Antwort vom Server. Bitte Seite neu laden und noch einmal versuchen.":"Anmeldung fehlgeschlagen. E-Mail oder Passwort stimmt nicht.";return}
-  loginOpen=false;
+  const f=new FormData(ev.target),msg=document.getElementById("loginMsg"),reg=ev.target.dataset.mode==="register";
+  const u=String(f.get("user")||"").trim(),pw=String(f.get("pw")||"");
+  const slow=e=>/Zeitüberschreitung/.test(e&&e.message||"");
+  if(!reg&&u.includes("@")){ // Experten: Anmeldung mit E-Mail wie bisher
+    msg.textContent="Melde an …";
+    let error;
+    try{({error}=await timeout(sb.auth.signInWithPassword({email:u,password:pw})))}catch(e){error=e}
+    if(error){msg.textContent=slow(error)?"Keine Antwort vom Server. Bitte Seite neu laden und noch einmal versuchen.":"Anmeldung fehlgeschlagen. E-Mail oder Passwort stimmt nicht.";return}
+    loginOpen=false;return;
+  }
+  // Community: Benutzername und Passwort
+  msg.textContent=reg?"Registriere …":"Melde an …";
+  let data,error;
+  try{({data,error}=await timeout(reg?sb.rpc("community_register",{p_username:u,p_password:pw,p_device:DEVICE()}):sb.rpc("community_login",{p_username:u,p_password:pw})))}catch(e){error=e}
+  const row=Array.isArray(data)?data[0]:null;
+  if(error||!row){const t=String(error&&error.message||"");
+    msg.textContent=slow(error)?"Keine Antwort vom Server. Bitte noch einmal versuchen.":
+      /name_taken/.test(t)?"Den Benutzernamen gibt es schon. Bitte einen anderen wählen.":
+      /name_invalid/.test(t)?"Der Benutzername braucht 3 bis 20 Zeichen: Buchstaben, Zahlen, Punkt, Strich oder Unterstrich.":
+      /pw_short/.test(t)?"Das Passwort braucht mindestens 6 Zeichen.":
+      /locked/.test(t)?"Zu viele Fehlversuche. Bitte in 5 Minuten noch einmal versuchen.":
+      reg?"Registrieren hat nicht geklappt. Bitte noch einmal versuchen.":"Anmeldung fehlgeschlagen. Benutzername oder Passwort stimmt nicht.";
+    return}
+  setAccount({id:row.id,name:row.username});
+  loginOpen=false;dayChosen=false;day=pickDay();
+  await loadCommunity();render();
 });
 
 view.addEventListener("click",async ev=>{
+  const lm=ev.target.closest("[data-lmode]");if(lm){loginMode=lm.dataset.lmode;render();const f=document.querySelector('#loginForm input');if(f) f.focus();return}
   const d=ev.target.closest("[data-day]");if(d){day=Number(d.dataset.day);dayChosen=true;render();return}
   const so=ev.target.closest("[data-sort]");if(so){sortBy=so.dataset.sort;render();return}
   const co=ev.target.closest("[data-copen]");if(co){cOpen.add(Number(co.dataset.copen));render();return}

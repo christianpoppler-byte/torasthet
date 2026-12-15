@@ -164,3 +164,53 @@ grant execute on function public.visit_stats() to authenticated;
 
 -- Besucher im SQL Editor ansehen:
 -- select day, count(*) as besucher, sum(views) as aufrufe from public.site_visits group by day order by day desc;
+
+-- ------------------------------------------------------------------
+-- Community-Konten mit Benutzername (Dezember 2026)
+-- Wer will, registriert sich mit Benutzername und Passwort und hat seine Community-Noten auf jedem Gerät.
+-- Die Tabelle ist nur über die Funktionen erreichbar (RLS an, keine Policies). Passwörter liegen nur als bcrypt-Hash vor.
+
+create table if not exists public.community_users (
+  id uuid primary key,
+  username text not null,
+  pw_hash text not null,
+  created_at timestamptz not null default now(),
+  failed int not null default 0,
+  locked_until timestamptz
+);
+create unique index if not exists community_users_username_lower on public.community_users (lower(username));
+alter table public.community_users enable row level security;
+
+create or replace function public.community_register(p_username text, p_password text, p_device uuid)
+returns table(id uuid, username text) language plpgsql security definer set search_path = public, extensions as $$
+declare u text := btrim(coalesce(p_username,'')); new_id uuid;
+begin
+  if u !~ '^[A-Za-z0-9ÄÖÜäöüß_.-]{3,20}$' then raise exception 'name_invalid'; end if;
+  if length(coalesce(p_password,'')) < 6 then raise exception 'pw_short'; end if;
+  if exists (select 1 from public.community_users c where lower(c.username) = lower(u)) then raise exception 'name_taken'; end if;
+  -- Die Geräte-ID wird zur Konto-ID, damit bisherige Community-Noten dieses Geräts erhalten bleiben
+  if p_device is not null and not exists (select 1 from public.community_users c where c.id = p_device) then new_id := p_device; else new_id := gen_random_uuid(); end if;
+  insert into public.community_users(id, username, pw_hash) values (new_id, u, crypt(p_password, gen_salt('bf', 8)));
+  return query select new_id, u;
+end $$;
+
+create or replace function public.community_login(p_username text, p_password text)
+returns table(id uuid, username text) language plpgsql security definer set search_path = public, extensions as $$
+declare r public.community_users;
+begin
+  select * into r from public.community_users c where lower(c.username) = lower(btrim(coalesce(p_username,'')));
+  if r.id is null then raise exception 'login_failed'; end if;
+  if r.locked_until is not null and r.locked_until > now() then raise exception 'locked'; end if;
+  if r.pw_hash <> crypt(coalesce(p_password,''), r.pw_hash) then
+    update public.community_users c set failed = case when c.failed >= 4 then 0 else c.failed + 1 end,
+      locked_until = case when c.failed >= 4 then now() + interval '5 minutes' else c.locked_until end where c.id = r.id;
+    return; -- leere Antwort = falsches Passwort (Fehlversuch bleibt gespeichert)
+  end if;
+  update public.community_users c set failed = 0, locked_until = null where c.id = r.id;
+  return query select r.id, r.username;
+end $$;
+
+revoke all on function public.community_register(text, text, uuid) from public;
+revoke all on function public.community_login(text, text) from public;
+grant execute on function public.community_register(text, text, uuid) to anon, authenticated;
+grant execute on function public.community_login(text, text) to anon, authenticated;

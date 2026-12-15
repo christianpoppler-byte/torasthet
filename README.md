@@ -63,7 +63,8 @@ Die Action sucht pro Lauf bis zu 12 Spiele, neueste zuerst. YouTube erlaubt stan
 ## So wird es benutzt
 
 - **Community:** Link öffnen, fertig. Am Handy über „Teilen → Zum Home-Bildschirm“ wie eine App ablegen.
-- **Experten:** oben auf **Experten-Login** tippen und mit E-Mail und Passwort anmelden. Dann erscheinen bei jedem Tor die Notenknöpfe 0 bis 10 und das Feld für die Stelle im Video.
+- **Community mit Konto:** oben auf **Anmelden** tippen, „Neu hier? Mit Benutzername registrieren“ wählen, Benutzername und Passwort festlegen. Die Community-Noten sind dann auf jedem Gerät da.
+- **Experten:** oben auf **Anmelden** tippen und mit E-Mail und Passwort anmelden. Die App erkennt Experten automatisch. Dann erscheinen bei jedem Tor die Notenknöpfe 0 bis 10 und das Feld für die Stelle im Video.
 - **Video:** Die Action trägt das Highlight-Video meist selbst ein. Fehlt es oder ist es falsch, fügt ein Experte beim Spiel einen anderen YouTube-Link ein. Dieser hat dann Vorrang.
 - **Stelle des Tores:** Video öffnen, zum Tor spulen, Zeit (z. B. `1:42`) beim Tor eintragen. Ohne Stelle startet der Link am Anfang des Videos.
 
