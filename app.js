@@ -193,12 +193,20 @@ function table(){
   <div class="scroll"><table><thead><tr><th class="r">#</th><th>Verein</th><th class="r sun">Sp</th><th class="r">Ästh. Tore</th><th class="r">Ästh. Pkt</th><th class="r sep">Echt</th><th class="r sun">Echt Pkt</th><th class="r">±</th></tr></thead><tbody>${body}</tbody></table></div>`;
 }
 
+let scMode="pts";
 function scorers(){
   const S={};
   for(const m of M) for(const g of m.g){if(g.og) continue;const s=gs(g);if(!s.done) continue;const team=g.s===0?m.h:m.a,k=g.n+"|"+team;
-    const r=S[k]||(S[k]={n:g.n,t:team,p:0,c:0,best:-1});r.p+=s.p;r.c++;r.best=Math.max(r.best,s.note)}
+    const r=S[k]||(S[k]={n:g.n,t:team,p:0,c:0,best:-1,sum:0});r.p+=s.p;r.c++;r.sum+=s.avg;r.best=Math.max(r.best,s.note)}
+  const MIN=2,seg=`<div class="seg" role="group" aria-label="Rangliste"><button data-sc="pts" aria-pressed="${scMode==="pts"}">Nach Punkten</button><button data-sc="avg" aria-pressed="${scMode==="avg"}">Nach Notenschnitt</button></div>`;
+  if(scMode==="avg"){
+    const rows=Object.values(S).filter(r=>r.c>=MIN).map(r=>({...r,avg:r.sum/r.c})).sort((x,y)=>y.avg-x.avg||y.c-x.c||y.best-x.best||x.n.localeCompare(y.n)).slice(0,50);
+    view.innerHTML=`<h2>Ästhetik-Torjäger</h2>${seg}<p class="note">Wer schießt die schönsten Tore? Gezählt wird der Durchschnitt der Expertennoten über alle fertig bewerteten Tore eines Spielers, ohne Eigentore. Damit ein einzelnes Traumtor nicht reicht, braucht man mindestens ${MIN} bewertete Tore.</p>`+
+     (rows.length?`<div class="scroll"><table><thead><tr><th class="r">#</th><th>Spieler</th><th>Verein</th><th class="r">Tore</th><th class="r sun">Beste Note</th><th class="r">Ø-Note</th></tr></thead><tbody>${rows.map((r,i)=>`<tr><td class="r">${i+1}</td><td>${esc(r.n)}</td><td>${esc(sn(r.t))}</td><td class="r">${r.c}</td><td class="r sun">${r.best}</td><td class="r big">${de(Math.round(r.avg*10)/10)}</td></tr>`).join("")}</tbody></table></div>`:`<p class="note">Noch kein Spieler mit ${MIN} fertig bewerteten Toren.</p>`);
+    return;
+  }
   const rows=Object.values(S).sort((x,y)=>y.p-x.p||x.c-y.c||y.best-x.best||x.n.localeCompare(y.n)).slice(0,50);
-  view.innerHTML=`<h2>Ästhetik-Torjäger</h2><p class="note">Gezählt werden nur fertig bewertete Tore, ohne Eigentore. Bei Punktgleichheit liegt vorn, wer dafür weniger Tore brauchte.</p>`+
+  view.innerHTML=`<h2>Ästhetik-Torjäger</h2>${seg}<p class="note">Gezählt werden nur fertig bewertete Tore, ohne Eigentore. Bei Punktgleichheit liegt vorn, wer dafür weniger Tore brauchte.</p>`+
    (rows.length?`<div class="scroll"><table><thead><tr><th class="r">#</th><th>Spieler</th><th>Verein</th><th class="r">Tore</th><th class="r sun">Beste Note</th><th class="r">Punkte</th></tr></thead><tbody>${rows.map((r,i)=>`<tr><td class="r">${i+1}</td><td>${esc(r.n)}</td><td>${esc(sn(r.t))}</td><td class="r">${r.c}</td><td class="r sun">${r.best}</td><td class="r big">${de(r.p)}</td></tr>`).join("")}</tbody></table></div>`:`<p class="note">Noch kein Tor fertig bewertet.</p>`);
 }
 
@@ -355,6 +363,7 @@ view.addEventListener("click",async ev=>{
   const lm=ev.target.closest("[data-lmode]");if(lm){loginMode=lm.dataset.lmode;render();const f=document.querySelector('#loginForm input');if(f) f.focus();return}
   const d=ev.target.closest("[data-day]");if(d){day=Number(d.dataset.day);dayChosen=true;render();return}
   const so=ev.target.closest("[data-sort]");if(so){sortBy=so.dataset.sort;render();return}
+  const sc=ev.target.closest("[data-sc]");if(sc){scMode=sc.dataset.sc;render();return}
   const co=ev.target.closest("[data-copen]");if(co){cOpen.add(Number(co.dataset.copen));render();return}
   const ce=ev.target.closest("[data-cedit]");if(ce){cOpen.add(Number(ce.dataset.cedit));render();return}
   const cv=ev.target.closest("[data-cv]");
