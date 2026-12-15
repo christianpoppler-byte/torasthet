@@ -232,3 +232,6 @@ alter table public.community_sessions enable row level security;
 -- Vollständiger Code: Supabase-Migration "community_sessions" (siehe Database > Migrations).
 -- Gast-Abstimmen abschalten:
 -- revoke execute on function public.community_vote(bigint, uuid, int) from anon, authenticated;
+
+-- Passwort ändern (Community): community_change_password(p_token, p_old, p_new)
+-- prüft das alte Passwort, setzt das neue und beendet alle anderen Anmeldungen des Kontos.
