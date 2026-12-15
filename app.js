@@ -13,7 +13,7 @@ const view=document.getElementById("view");
 let tried=false,lastErr="",setupMsg="",M=[],sb=null,me=null,experts=[],names={},online=false,loginOpen=false;
 const votes=new Map(),counts=new Map(),prov=new Map(),clips=new Map(),videos=new Map();
 // Community: ohne Anmeldung eine zufällige Geräte-ID, mit Anmeldung die Konto-ID (Benutzername + Passwort)
-const community=new Map(),myC=new Map(),cOpen=new Set();let visitStats=null,loginMode="login";
+const community=new Map(),myC=new Map(),cOpen=new Set();let visitStats=null,loginMode="login",acctOpen=false;
 const mkId=()=>crypto.randomUUID?crypto.randomUUID():"10000000-1000-4000-8000-100000000000".replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16));
 const DEVICE=()=>{try{let v=localStorage.getItem("torast_voter");if(!v||!/^[0-9a-f-]{36}$/i.test(v)){v=mkId();localStorage.setItem("torast_voter",v)}return v}catch(e){return mkId()}};
 // Community-Konto: ein zufälliger Schlüssel, der nach 30 Tagen abläuft (die Datenbank prüft ihn bei jeder Stimme)
@@ -74,7 +74,7 @@ function stats(){
 function setRole(){
   const r=document.getElementById("role");
   if(!sb){r.textContent=setupMsg?"Nicht verbunden":"Verbinde …";return}
-  r.textContent=me?(isExpert()?`${names[me]||"Experte"} · Abmelden`:"Abmelden"):cAcc?`${cAcc.name} · Abmelden`:"Anmelden";
+  r.textContent=me?`${isExpert()?names[me]||"Experte":"Konto"} · Konto`:cAcc?`${cAcc.name} · Konto`:"Anmelden";
 }
 
 function openCount(md){let o=0,mine=0;for(const m of M) if(m.md===md&&(m.fin||isLiveWindow(m))) for(const g of m.g){const s=gs(g);if(!s.done) o++;if(isExpert()&&s.mine===undefined) mine++}return {o,mine}}
@@ -133,6 +133,7 @@ function renderMatch(m){
 function topBox(){
   if(!sb&&setupMsg) return `<p class="note warn">${esc(setupMsg)}</p>`;
   if(!sb) return "";
+  if(acctOpen&&(me||cAcc)) return `<form class="note login" id="acctForm"><strong>Dein Konto${cAcc?`: ${esc(cAcc.name)}`:me&&isExpert()?`: ${esc(names[me]||"Experte")}`:""}</strong><span class="wait">Passwort ändern</span><input type="password" name="old" autocomplete="current-password" placeholder="Aktuelles Passwort" required><input type="password" name="pw" autocomplete="new-password" placeholder="Neues Passwort (mindestens ${me?8:6} Zeichen)" minlength="${me?8:6}" required><button class="btn" type="submit">Passwort ändern</button><span id="acctMsg" class="wait"></span><button class="btn alt" type="button" data-logout="1">Abmelden</button></form>`;
   if(loginOpen&&!me&&!cAcc) return loginMode==="register"
     ?`<form class="note login" id="loginForm" data-mode="register"><strong>Registrieren</strong><span class="wait">Such dir einen Benutzernamen aus (3 bis 20 Zeichen, Buchstaben, Zahlen, Punkt, Strich). Deine Community-Noten werden dann deinem Namen zugeordnet und sind auf jedem Gerät da.</span><input name="user" autocomplete="username" placeholder="Benutzername" minlength="3" maxlength="20" required><input type="password" name="pw" autocomplete="new-password" placeholder="Passwort (mindestens 6 Zeichen)" minlength="6" required><button class="btn" type="submit">Registrieren</button><span id="loginMsg" class="wait"></span><button class="linkbtn" type="button" data-lmode="login">Schon registriert? Anmelden</button></form>`
     :`<form class="note login" id="loginForm" data-mode="login"><strong>Anmelden</strong><span class="wait">Community mit Benutzername, Experten mit ihrer E-Mail.</span><input name="user" autocomplete="username" placeholder="Benutzername oder E-Mail" required><input type="password" name="pw" autocomplete="current-password" placeholder="Passwort" required><button class="btn" type="submit">Anmelden</button><span id="loginMsg" class="wait"></span><button class="linkbtn" type="button" data-lmode="register">Neu hier? Mit Benutzername registrieren</button></form>`;
@@ -278,13 +279,42 @@ function flash(msg){const p=document.createElement("p");p.className="note warn";
 
 document.getElementById("role").addEventListener("click",async()=>{
   if(!sb) return;
-  if(me){await sb.auth.signOut();return}
-  if(cAcc){const t=cAcc.token;setAccount(null);sb.rpc("community_logout",{p_token:t}).then(()=>{},()=>{});dayChosen=false;day=pickDay();await loadCommunity();render();return}
+  if(me||cAcc){acctOpen=!acctOpen;if(location.hash&&location.hash!=="#spieltag"&&location.hash!=="#spiele") location.hash="#spieltag"; else route();window.scrollTo(0,0);return}
   loginOpen=!loginOpen;loginMode="login";if(location.hash&&location.hash!=="#spieltag"&&location.hash!=="#spiele") location.hash="#spieltag"; else route();
   const f=document.querySelector('#loginForm input');if(f) f.focus();
 });
 
+// Prüft, ob ein Passwort schon in Datenlecks aufgetaucht ist (haveibeenpwned.com). Verschickt nur die ersten 5 Zeichen eines Hashwerts, nie das Passwort.
+async function pwned(pw){
+  try{const h=[...new Uint8Array(await crypto.subtle.digest("SHA-1",new TextEncoder().encode(pw)))].map(b=>b.toString(16).padStart(2,"0")).join("").toUpperCase();
+    const r=await timeout(fetch(`https://api.pwnedpasswords.com/range/${h.slice(0,5)}`),5000);if(!r.ok) return false;
+    const rest=h.slice(5);return (await r.text()).split("\n").some(l=>l.split(":")[0].trim()===rest&&Number(l.split(":")[1])>0);
+  }catch(e){return false}
+}
+const PWNED="Dieses Passwort ist schon in öffentlichen Datenlecks aufgetaucht. Bitte nimm ein anderes.";
 view.addEventListener("submit",async ev=>{
+  if(ev.target.id==="acctForm"){
+    ev.preventDefault();
+    const f=new FormData(ev.target),msg=document.getElementById("acctMsg"),old=String(f.get("old")||""),pw=String(f.get("pw")||"");
+    if(pw===old){msg.textContent="Das neue Passwort ist dasselbe wie das alte.";return}
+    msg.textContent="Prüfe …";
+    if(await pwned(pw)){msg.textContent=PWNED;return}
+    if(cAcc){
+      const {error}=await sb.rpc("community_change_password",{p_token:cAcc.token,p_old:old,p_new:pw});
+      if(error){const t=String(error.message||"");
+        if(/session_invalid/.test(t)){setAccount(null);acctOpen=false;openLogin("login");flash("Deine Anmeldung ist abgelaufen. Bitte melde dich neu an.");return}
+        msg.textContent=/old_wrong/.test(t)?"Das aktuelle Passwort stimmt nicht.":/pw_short/.test(t)?"Das neue Passwort braucht mindestens 6 Zeichen.":/locked/.test(t)?"Zu viele Fehlversuche. Bitte in 5 Minuten noch einmal versuchen.":"Ändern hat nicht geklappt. Bitte noch einmal versuchen.";return}
+    }else if(me){
+      let email=null;try{email=(await sb.auth.getUser()).data.user.email}catch(e){}
+      if(!email){msg.textContent="Ändern hat nicht geklappt. Bitte neu anmelden und noch einmal versuchen.";return}
+      // erst das aktuelle Passwort prüfen (frische Anmeldung), dann ändern
+      const a=await sb.auth.signInWithPassword({email,password:old});
+      if(a.error){msg.textContent="Das aktuelle Passwort stimmt nicht.";return}
+      const {error}=await sb.auth.updateUser({password:pw});
+      if(error){msg.textContent=/weak|short|least/i.test(error.message||"")?"Das neue Passwort ist zu schwach. Nimm mindestens 8 Zeichen.":"Ändern hat nicht geklappt: "+(error.message||"unbekannter Fehler");return}
+    }
+    acctOpen=false;render();flash("Dein Passwort ist geändert.");return;
+  }
   if(ev.target.id!=="loginForm") return;
   ev.preventDefault();
   const f=new FormData(ev.target),msg=document.getElementById("loginMsg"),reg=ev.target.dataset.mode==="register";
@@ -299,6 +329,7 @@ view.addEventListener("submit",async ev=>{
   }
   // Community: Benutzername und Passwort
   msg.textContent=reg?"Registriere …":"Melde an …";
+  if(reg&&await pwned(pw)){msg.textContent=PWNED;return}
   let data,error;
   try{({data,error}=await timeout(reg?sb.rpc("community_signup",{p_username:u,p_password:pw,p_device:DEVICE()}):sb.rpc("community_signin",{p_username:u,p_password:pw})))}catch(e){error=e}
   const row=Array.isArray(data)?data[0]:null;
@@ -317,6 +348,10 @@ view.addEventListener("submit",async ev=>{
 
 view.addEventListener("click",async ev=>{
   if(ev.target.closest("[data-clogin]")){openLogin("login");return}
+  if(ev.target.closest("[data-logout]")){acctOpen=false;
+    if(me){await sb.auth.signOut();return}
+    if(cAcc){const t=cAcc.token;setAccount(null);sb.rpc("community_logout",{p_token:t}).then(()=>{},()=>{});dayChosen=false;day=pickDay();await loadCommunity();render()}
+    return}
   const lm=ev.target.closest("[data-lmode]");if(lm){loginMode=lm.dataset.lmode;render();const f=document.querySelector('#loginForm input');if(f) f.focus();return}
   const d=ev.target.closest("[data-day]");if(d){day=Number(d.dataset.day);dayChosen=true;render();return}
   const so=ev.target.closest("[data-sort]");if(so){sortBy=so.dataset.sort;render();return}
