@@ -214,3 +214,21 @@ revoke all on function public.community_register(text, text, uuid) from public;
 revoke all on function public.community_login(text, text) from public;
 grant execute on function public.community_register(text, text, uuid) to anon, authenticated;
 grant execute on function public.community_login(text, text) to anon, authenticated;
+
+-- ------------------------------------------------------------------
+-- Anmeldung mit Ablaufdatum, Abstimmen nur mit Konto (Dezember 2026)
+-- Der Browser bekommt einen zufälligen Schlüssel (30 Tage gültig), gespeichert wird nur dessen Hash.
+-- Ersetzt community_register/community_login von oben (die sind für anon/authenticated gesperrt).
+
+create table if not exists public.community_sessions (
+  token_hash bytea primary key,
+  user_id uuid not null references public.community_users(id) on delete cascade,
+  expires_at timestamptz not null
+);
+create index if not exists community_sessions_user on public.community_sessions(user_id);
+alter table public.community_sessions enable row level security;
+-- Funktionen: _community_new_session, _community_user (intern), community_signup, community_signin,
+-- community_me, community_logout, community_vote_auth, my_community_votes_auth.
+-- Vollständiger Code: Supabase-Migration "community_sessions" (siehe Database > Migrations).
+-- Gast-Abstimmen abschalten:
+-- revoke execute on function public.community_vote(bigint, uuid, int) from anon, authenticated;
