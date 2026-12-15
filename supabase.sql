@@ -235,3 +235,6 @@ alter table public.community_sessions enable row level security;
 
 -- Passwort ändern (Community): community_change_password(p_token, p_old, p_new)
 -- prüft das alte Passwort, setzt das neue und beendet alle anderen Anmeldungen des Kontos.
+
+-- Community-Konten für Experten: community_user_stats() liefert Benutzername, Registrierung und Zahl der Noten
+-- (nur angemeldete Experten, sonst Fehler 'nur fuer Experten').

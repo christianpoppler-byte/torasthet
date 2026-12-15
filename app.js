@@ -13,7 +13,7 @@ const view=document.getElementById("view");
 let tried=false,lastErr="",setupMsg="",M=[],sb=null,me=null,experts=[],names={},online=false,loginOpen=false;
 const votes=new Map(),counts=new Map(),prov=new Map(),clips=new Map(),videos=new Map();
 // Community: ohne Anmeldung eine zufällige Geräte-ID, mit Anmeldung die Konto-ID (Benutzername + Passwort)
-const community=new Map(),myC=new Map(),cOpen=new Set();let visitStats=null,loginMode="login",acctOpen=false;
+const community=new Map(),myC=new Map(),cOpen=new Set();let visitStats=null,userStats=null,loginMode="login",acctOpen=false;
 const mkId=()=>crypto.randomUUID?crypto.randomUUID():"10000000-1000-4000-8000-100000000000".replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16));
 const DEVICE=()=>{try{let v=localStorage.getItem("torast_voter");if(!v||!/^[0-9a-f-]{36}$/i.test(v)){v=mkId();localStorage.setItem("torast_voter",v)}return v}catch(e){return mkId()}};
 // Community-Konto: ein zufälliger Schlüssel, der nach 30 Tagen abläuft (die Datenbank prüft ihn bei jeder Stimme)
@@ -244,11 +244,26 @@ function expertsView(){
       <div class="vstats"><div><b>${d[0]&&d[0].day===todayStr()?d[0].besucher:0}</b>heute</div><div><b>${sum(last7,"besucher")}</b>letzte 7 Tage</div><div><b>${sum(d,"aufrufe")}</b>Aufrufe gesamt</div></div>`+
       (d.length?`<div class="scroll"><table><thead><tr><th>Tag</th><th class="r">Besucher</th><th class="r">Aufrufe</th></tr></thead><tbody>${d.slice(0,30).map(r=>`<tr><td>${esc(r.day.split("-").reverse().join("."))}</td><td class="r">${r.besucher}</td><td class="r">${r.aufrufe}</td></tr>`).join("")}</tbody></table></div>`:"");}
   }
-  view.innerHTML=`<h2>Die drei Experten</h2><p class="note">Die Zahlen zählen nur Tore, die alle drei schon bewertet haben.</p><div class="experts">${cards}</div>${vs}`;
+  let us="";
+  if(isExpert()){
+    if(!userStats) us=`<h2>Community-Konten</h2><p class="note">Lade Konten …</p>`;
+    else if(userStats.error) us=`<h2>Community-Konten</h2><p class="note warn">Konten konnten nicht geladen werden.</p>`;
+    else{const u=userStats.rows;
+      us=`<h2>Community-Konten <small class="wait">(nur für Experten sichtbar)</small></h2><div class="vstats"><div><b>${u.length}</b>Konten</div><div><b>${u.filter(r=>r.stimmen>0).length}</b>haben abgestimmt</div><div><b>${u.reduce((a,r)=>a+r.stimmen,0)}</b>Noten gesamt</div></div>`+
+      (u.length?`<div class="scroll"><table><thead><tr><th>Benutzername</th><th>Registriert</th><th class="r">Noten</th></tr></thead><tbody>${u.map(r=>`<tr><td>${esc(r.username)}</td><td>${esc(r.seit)}</td><td class="r">${r.stimmen}</td></tr>`).join("")}</tbody></table></div>`:`<p class="note">Noch niemand registriert.</p>`);}
+  }
+  view.innerHTML=`<h2>Die drei Experten</h2><p class="note">Die Zahlen zählen nur Tore, die alle drei schon bewertet haben.</p><div class="experts">${cards}</div>${vs}${us}`;
   if(isExpert()&&!visitStats) loadVisits();
+  if(isExpert()&&!userStats) loadUsers();
 }
 
 const todayStr=()=>new Date().toLocaleDateString("sv-SE",{timeZone:"Europe/Berlin"});
+async function loadUsers(){
+  if(!sb) return;
+  const {data,error}=await sb.rpc("community_user_stats");
+  userStats=error?{error:true}:{rows:(data||[]).map(r=>({username:String(r.username),seit:new Date(r.created_at).toLocaleString("de-DE",{dateStyle:"short",timeStyle:"short",timeZone:"Europe/Berlin"}),stimmen:Number(r.stimmen)||0}))};
+  if((location.hash||"").slice(1)==="experten") render();
+}
 async function loadVisits(){
   if(!sb) return;
   const {data,error}=await sb.rpc("visit_stats");
@@ -475,7 +490,7 @@ async function start(){
   sb.rpc("log_visit",{p_visitor:VOTER}).then(()=>{},()=>{}); // Besucherzähler, einmal pro Seitenaufruf
   if(cAcc) sb.rpc("community_me",{p_token:cAcc.token}).then(({data,error})=>{if(!error&&!(data&&data.length)){setAccount(null);myC.clear();render()}},()=>{}); // abgelaufene Anmeldung erkennen
   render(); // zeigt "Lade Bewertungen …", bis die Datenbank antwortet
-  sb.auth.onAuthStateChange((_e,session)=>{const id=session?.user?.id||null;if(id!==me){me=id;dayChosen=false;visitStats=null;loadDb()}});
+  sb.auth.onAuthStateChange((_e,session)=>{const id=session?.user?.id||null;if(id!==me){me=id;dayChosen=false;visitStats=null;userStats=null;loadDb()}});
   await loadDb();
   liveTick();
   setInterval(()=>{if(document.visibilityState==="visible") loadDb()},60000);
