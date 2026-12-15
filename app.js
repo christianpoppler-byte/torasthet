@@ -16,9 +16,10 @@ const votes=new Map(),counts=new Map(),prov=new Map(),clips=new Map(),videos=new
 const community=new Map(),myC=new Map(),cOpen=new Set();let visitStats=null,loginMode="login";
 const mkId=()=>crypto.randomUUID?crypto.randomUUID():"10000000-1000-4000-8000-100000000000".replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16));
 const DEVICE=()=>{try{let v=localStorage.getItem("torast_voter");if(!v||!/^[0-9a-f-]{36}$/i.test(v)){v=mkId();localStorage.setItem("torast_voter",v)}return v}catch(e){return mkId()}};
-let cAcc=(()=>{try{const a=JSON.parse(localStorage.getItem("torast_account")||"null");return a&&/^[0-9a-f-]{36}$/i.test(a.id)&&a.name?a:null}catch(e){return null}})();
-let VOTER=cAcc?cAcc.id:DEVICE();
-function setAccount(a){cAcc=a;try{if(a) localStorage.setItem("torast_account",JSON.stringify(a)); else{localStorage.removeItem("torast_account");localStorage.removeItem("torast_voter")}}catch(e){}VOTER=a?a.id:DEVICE()}
+// Community-Konto: ein zufälliger Schlüssel, der nach 30 Tagen abläuft (die Datenbank prüft ihn bei jeder Stimme)
+let cAcc=(()=>{try{const a=JSON.parse(localStorage.getItem("torast_session")||"null");return a&&/^[0-9a-f]{64}$/.test(a.token)&&a.name?a:null}catch(e){return null}})();
+const VOTER=DEVICE(); // nur noch für den Besucherzähler und um Gast-Noten bei der Registrierung zu übernehmen
+function setAccount(a){cAcc=a;try{if(a) localStorage.setItem("torast_session",JSON.stringify(a)); else localStorage.removeItem("torast_session")}catch(e){}}
 let day=null,pending=false,dayChosen=false;
 
 function gs(g){
@@ -109,6 +110,7 @@ function fanBox(g){
   const c=community.get(g.id), mine=myC.get(g.id);
   const line=c&&c.n?`<span class="fan">Community <b>${fanAvg(c)}</b> <small>(${c.n} ${c.n===1?"Stimme":"Stimmen"})</small></span>`:`<span class="fan">Community: noch keine Stimme</span>`;
   if(isExpert()) return `<div class="fanrow">${line}</div>`; // Experten stimmen nicht in der Community ab
+  if(!cAcc) return `<div class="fanrow"><button class="fanbtn" data-clogin="1">Zum Abstimmen anmelden</button>${c&&c.n?`<span class="fan">${c.n} ${c.n===1?"Stimme":"Stimmen"} aus der Community</span>`:""}</div>`;
   if(mine!==undefined&&!cOpen.has(g.id)) return `<div class="fanrow">${line}<span class="fan">· deine Note ${mine}</span><button class="linkbtn" data-cedit="${g.id}">ändern</button></div>`;
   if(!cOpen.has(g.id)) return `<div class="fanrow"><button class="fanbtn" data-copen="${g.id}">Deine Community-Note</button>${c&&c.n?`<span class="fan">${c.n} ${c.n===1?"Stimme":"Stimmen"} aus der Community</span>`:""}</div>`;
   return `<div class="fanrate"><span class="fan">Deine Community-Note. Den Schnitt der Community siehst du danach.</span><div class="rate fan-r" role="group" aria-label="Deine Community-Note für ${esc(g.n)}">`+Array.from({length:11},(_,i)=>`<button data-cv="${g.id}" data-cval="${i}" aria-pressed="${mine===i}">${i}</button>`).join("")+`</div></div>`;
@@ -250,7 +252,7 @@ function rules(){
   <table class="ptab"><thead><tr><th>Note</th><th class="r">Das Tor zählt</th></tr></thead><tbody><tr><td>0</td><td class="r">0 Tore</td></tr><tr><td>1 bis 3</td><td class="r">0,5 Tore</td></tr><tr><td>4 bis 6</td><td class="r">1 Tor</td></tr><tr><td>7 bis 9</td><td class="r">1,5 Tore</td></tr><tr><td>10</td><td class="r">2 Tore</td></tr></tbody></table>
   <h2>Korrigiertes Ergebnis</h2><p>Statt 1 zählt jedes Tor so viel wie seine Wertung. Eigentore zählen für die Mannschaft, die davon profitiert. Aus den korrigierten Ergebnissen entstehen Ästhetiktabelle (3 Punkte für einen Sieg, 1 für ein Unentschieden) und Torjägerliste.</p>
   <h2>Wer sieht was</h2><p>Sobald ein Experte abgestimmt hat, erscheint ein vorläufiges Ergebnis in Grau: der Schnitt der bisherigen Noten, aber nicht, wer was gegeben hat. Ein Experte sieht das vorläufige Ergebnis erst, wenn er selbst abgestimmt hat, damit sich niemand beeinflussen lässt. Die einzelnen Noten mit Kürzel erscheinen, wenn alle drei abgestimmt haben. Unbewertete Tore zählen im vorläufigen Ergebnis normal als 1 Tor. Ist ein Tor fertig bewertet, führt ein Tipp auf den Torschützen zum Zusammenfassungsvideo, an die Stelle des Tores, sobald ein Experte sie eingetragen hat.</p>
-  <h2>Die Community-Note</h2><p>Jeder Besucher kann jedem Tor eines beendeten Spiels selbst eine Note von 0 bis 10 geben, eine Stimme pro Tor, später änderbar. Ohne Anmeldung zählt eine Stimme pro Gerät. Wer sich oben über „Anmelden“ mit einem Benutzernamen registriert, hat seine Noten auf jedem Gerät dabei. Experten melden sich über denselben Knopf mit ihrer E-Mail an und werden automatisch als Experten erkannt. Den Schnitt der Community siehst du erst nach deiner eigenen Stimme. Die Community-Note zählt nicht für Ästhetiktabelle und Torjäger. Dafür gibt es den eigenen Bereich „Community“ mit den schönsten Toren laut Community.</p>
+  <h2>Die Community-Note</h2><p>Jeder Besucher kann jedem Tor eines beendeten Spiels selbst eine Note von 0 bis 10 geben, eine Stimme pro Tor, später änderbar. Dafür meldest du dich oben über „Anmelden“ mit einem Benutzernamen an oder registrierst dich neu. Deine Noten hast du dann auf jedem Gerät dabei. Eine Anmeldung gilt 30 Tage. Experten melden sich über denselben Knopf mit ihrer E-Mail an und werden automatisch als Experten erkannt. Den Schnitt der Community siehst du erst nach deiner eigenen Stimme. Die Community-Note zählt nicht für Ästhetiktabelle und Torjäger. Dafür gibt es den eigenen Bereich „Community“ mit den schönsten Toren laut Community.</p>
   <h2>Tor des Spieltags</h2><p>Für jeden Spieltag gibt es zwei Tore des Spieltags. Bei den Experten gewinnt das fertig bewertete Tor mit dem höchsten Schnitt der drei Noten. In der Community gewinnt das Tor mit der besten Community-Note, gerechnet wie im Bereich „Community“: Jede Wertung wird mit drei gedachten Stimmen von 5,5 gemischt. Bei Gleichstand gewinnt das Tor mit mehr Stimmen bzw. das frühere Tor. Solange noch abgestimmt wird, ist es ein Zwischenstand.</p></div>`;
 }
 
@@ -271,12 +273,13 @@ function pickDay(){
   const fin=M.filter(m=>m.fin).map(m=>m.md);if(!fin.length) return M[0]?.md??1;
   return Math.max(...fin);
 }
+function openLogin(mode){loginMode=mode;loginOpen=true;if(location.hash&&location.hash!=="#spieltag"&&location.hash!=="#spiele") location.hash="#spieltag";render();window.scrollTo(0,0);const f=document.querySelector('#loginForm input');if(f) f.focus()}
 function flash(msg){const p=document.createElement("p");p.className="note warn";p.textContent=msg;view.prepend(p);setTimeout(()=>p.remove(),5000)}
 
 document.getElementById("role").addEventListener("click",async()=>{
   if(!sb) return;
   if(me){await sb.auth.signOut();return}
-  if(cAcc){setAccount(null);dayChosen=false;day=pickDay();await loadCommunity();render();return}
+  if(cAcc){const t=cAcc.token;setAccount(null);sb.rpc("community_logout",{p_token:t}).then(()=>{},()=>{});dayChosen=false;day=pickDay();await loadCommunity();render();return}
   loginOpen=!loginOpen;loginMode="login";if(location.hash&&location.hash!=="#spieltag"&&location.hash!=="#spiele") location.hash="#spieltag"; else route();
   const f=document.querySelector('#loginForm input');if(f) f.focus();
 });
@@ -297,7 +300,7 @@ view.addEventListener("submit",async ev=>{
   // Community: Benutzername und Passwort
   msg.textContent=reg?"Registriere …":"Melde an …";
   let data,error;
-  try{({data,error}=await timeout(reg?sb.rpc("community_register",{p_username:u,p_password:pw,p_device:DEVICE()}):sb.rpc("community_login",{p_username:u,p_password:pw})))}catch(e){error=e}
+  try{({data,error}=await timeout(reg?sb.rpc("community_signup",{p_username:u,p_password:pw,p_device:DEVICE()}):sb.rpc("community_signin",{p_username:u,p_password:pw})))}catch(e){error=e}
   const row=Array.isArray(data)?data[0]:null;
   if(error||!row){const t=String(error&&error.message||"");
     msg.textContent=slow(error)?"Keine Antwort vom Server. Bitte noch einmal versuchen.":
@@ -307,21 +310,23 @@ view.addEventListener("submit",async ev=>{
       /locked/.test(t)?"Zu viele Fehlversuche. Bitte in 5 Minuten noch einmal versuchen.":
       reg?"Registrieren hat nicht geklappt. Bitte noch einmal versuchen.":"Anmeldung fehlgeschlagen. Benutzername oder Passwort stimmt nicht.";
     return}
-  setAccount({id:row.id,name:row.username});
+  setAccount({token:row.token,name:row.username});
   loginOpen=false;dayChosen=false;day=pickDay();
   await loadCommunity();render();
 });
 
 view.addEventListener("click",async ev=>{
+  if(ev.target.closest("[data-clogin]")){openLogin("login");return}
   const lm=ev.target.closest("[data-lmode]");if(lm){loginMode=lm.dataset.lmode;render();const f=document.querySelector('#loginForm input');if(f) f.focus();return}
   const d=ev.target.closest("[data-day]");if(d){day=Number(d.dataset.day);dayChosen=true;render();return}
   const so=ev.target.closest("[data-sort]");if(so){sortBy=so.dataset.sort;render();return}
   const co=ev.target.closest("[data-copen]");if(co){cOpen.add(Number(co.dataset.copen));render();return}
   const ce=ev.target.closest("[data-cedit]");if(ce){cOpen.add(Number(ce.dataset.cedit));render();return}
   const cv=ev.target.closest("[data-cv]");
-  if(cv&&sb&&!isExpert()){const g=Number(cv.dataset.cv),v=Number(cv.dataset.cval);
+  if(cv&&sb&&!isExpert()&&cAcc){const g=Number(cv.dataset.cv),v=Number(cv.dataset.cval);
     cv.parentElement.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",b===cv));
-    const {error}=await sb.rpc("community_vote",{p_goal:g,p_voter:VOTER,p_score:v});
+    const {error}=await sb.rpc("community_vote_auth",{p_token:cAcc.token,p_goal:g,p_score:v});
+    if(error&&/session_invalid/.test(error.message||"")){setAccount(null);openLogin("login");flash("Deine Anmeldung ist abgelaufen. Bitte melde dich neu an.");return}
     if(error){flash("Deine Community-Note wurde nicht gespeichert. Bitte nochmal tippen.");return}
     myC.set(g,v);cOpen.delete(g);await loadCommunity();render();return}
   const r=ev.target.closest("[data-v]");
@@ -351,7 +356,7 @@ async function all(q){ // holt alle Zeilen, auch über 1000 hinaus
 async function loadCommunity(){
   if(!sb) return;
   try{
-    const [cs,mine]=await timeout(Promise.all([sb.rpc("community_scores"),sb.rpc("my_community_votes",{p_voter:VOTER})]));
+    const [cs,mine]=await timeout(Promise.all([sb.rpc("community_scores"),cAcc?sb.rpc("my_community_votes_auth",{p_token:cAcc.token}):Promise.resolve({data:[],error:null})]));
     if(!cs.error){community.clear();for(const x of cs.data||[]) community.set(Number(x.goal_id),{n:x.n,avg:Number(x.avg)})}
     if(!mine.error){myC.clear();for(const x of mine.data||[]) myC.set(Number(x.goal_id),x.score)}
   }catch(e){}
@@ -424,6 +429,7 @@ async function start(){
     const {data}=await sb.auth.getSession();me=data.session?.user?.id||null;
   }catch(e){sb=null;setupMsg="Verbindung zur Datenbank fehlgeschlagen: "+(e&&e.message||e);setRole();route();liveTick();return}
   sb.rpc("log_visit",{p_visitor:VOTER}).then(()=>{},()=>{}); // Besucherzähler, einmal pro Seitenaufruf
+  if(cAcc) sb.rpc("community_me",{p_token:cAcc.token}).then(({data,error})=>{if(!error&&!(data&&data.length)){setAccount(null);myC.clear();render()}},()=>{}); // abgelaufene Anmeldung erkennen
   render(); // zeigt "Lade Bewertungen …", bis die Datenbank antwortet
   sb.auth.onAuthStateChange((_e,session)=>{const id=session?.user?.id||null;if(id!==me){me=id;dayChosen=false;visitStats=null;loadDb()}});
   await loadDb();
