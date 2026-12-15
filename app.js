@@ -149,7 +149,7 @@ function totd(md){ // Tor des Spieltags: Experten und Community
   for(const m of ms) for(const g of m.g){
     const s=gs(g);if(!s.done) open=true;
     if(s.done&&(!ex||s.avg>ex.s.avg)) ex={m,g,s};
-    const c=community.get(g.id);if(c&&c.n){const w=(c.avg*c.n+5.5*3)/(c.n+3);if(!co||w>co.w||(w===co.w&&c.n>co.c.n)) co={m,g,c,w}}
+    const c=community.get(g.id);if(c&&c.n){const w=c.avg;if(!co||w>co.w||(w===co.w&&c.n>co.c.n)) co={m,g,c,w}}
   }
   return {ex,co,open,any:ms.length>0};
 }
@@ -211,10 +211,10 @@ function scorers(){
 }
 
 function communityView(){
-  const PRIOR=5.5,K=3,rows=[];let tot=0;
-  for(const m of M) for(const g of m.g){const c=community.get(g.id);if(!c||!c.n) continue;tot+=c.n;rows.push({m,g,c,w:(c.avg*c.n+PRIOR*K)/(c.n+K),ex:gs(g)})}
+  const rows=[];let tot=0;
+  for(const m of M) for(const g of m.g){const c=community.get(g.id);if(!c||!c.n) continue;tot+=c.n;rows.push({m,g,c,w:c.avg,ex:gs(g)})}
   rows.sort((a,b)=>b.w-a.w||b.c.n-a.c.n);
-  view.innerHTML=`<h2>Die schönsten Tore laut Community</h2><p class="note">Hier zählt die Note der Besucher, nicht die der Experten. ${tot} Stimmen bisher. Damit ein Tor mit einer einzigen 10 nicht sofort ganz oben steht, wird jede Wertung mit drei gedachten Stimmen von 5,5 gemischt. Je mehr Leute abstimmen, desto weniger fällt das ins Gewicht.</p>`+
+  view.innerHTML=`<h2>Die schönsten Tore laut Community</h2><p class="note">Die schönsten Tore nach den Noten der Community, ${tot} Stimmen bisher. Gezählt wird der Durchschnitt aller Stimmen. Bei gleichem Schnitt liegt das Tor mit mehr Stimmen vorn.</p>`+
    (rows.length?`<div class="scroll"><table><thead><tr><th class="r">#</th><th>Tor</th><th class="sun">Spiel</th><th class="r">Community Ø</th><th class="r">Stimmen</th><th class="r">Experten</th></tr></thead><tbody>${rows.slice(0,50).map((r,i)=>`<tr><td class="r">${i+1}</td><td>${esc(r.g.n)} <small class="wait">${r.g.min}'</small></td><td class="sun">${esc(sn(r.m.h))} – ${esc(sn(r.m.a))}</td><td class="r big">${fanAvg(r.c)}</td><td class="r">${r.c.n}</td><td class="r">${r.ex.done?r.ex.note:"–"}</td></tr>`).join("")}</tbody></table></div>`:`<p class="note">Noch keine Community-Stimmen. Unter jedem Tor eines beendeten Spiels kannst du selbst abstimmen.</p>`);
 }
 
@@ -277,7 +277,7 @@ function rules(){
   <h2>Korrigiertes Ergebnis</h2><p>Statt 1 zählt jedes Tor so viel wie seine Wertung. Eigentore zählen für die Mannschaft, die davon profitiert. Aus den korrigierten Ergebnissen entstehen Ästhetiktabelle (3 Punkte für einen Sieg, 1 für ein Unentschieden) und Torjägerliste.</p>
   <h2>Wer sieht was</h2><p>Sobald ein Experte abgestimmt hat, erscheint ein vorläufiges Ergebnis in Grau: der Schnitt der bisherigen Noten, aber nicht, wer was gegeben hat. Ein Experte sieht das vorläufige Ergebnis erst, wenn er selbst abgestimmt hat, damit sich niemand beeinflussen lässt. Die einzelnen Noten mit Kürzel erscheinen, wenn alle drei abgestimmt haben. Unbewertete Tore zählen im vorläufigen Ergebnis normal als 1 Tor. Ist ein Tor fertig bewertet, führt ein Tipp auf den Torschützen zum Zusammenfassungsvideo, an die Stelle des Tores, sobald ein Experte sie eingetragen hat.</p>
   <h2>Die Community-Note</h2><p>Jeder Besucher kann jedem Tor eines beendeten Spiels selbst eine Note von 0 bis 10 geben, eine Stimme pro Tor, später änderbar. Dafür meldest du dich oben über „Anmelden“ mit einem Benutzernamen an oder registrierst dich neu. Deine Noten hast du dann auf jedem Gerät dabei. Eine Anmeldung gilt 30 Tage. Experten melden sich über denselben Knopf mit ihrer E-Mail an und werden automatisch als Experten erkannt. Den Schnitt der Community siehst du erst nach deiner eigenen Stimme. Die Community-Note zählt nicht für Ästhetiktabelle und Torjäger. Dafür gibt es den eigenen Bereich „Community“ mit den schönsten Toren laut Community.</p>
-  <h2>Tor des Spieltags</h2><p>Für jeden Spieltag gibt es zwei Tore des Spieltags. Bei den Experten gewinnt das fertig bewertete Tor mit dem höchsten Schnitt der drei Noten. In der Community gewinnt das Tor mit der besten Community-Note, gerechnet wie im Bereich „Community“: Jede Wertung wird mit drei gedachten Stimmen von 5,5 gemischt. Bei Gleichstand gewinnt das Tor mit mehr Stimmen bzw. das frühere Tor. Solange noch abgestimmt wird, ist es ein Zwischenstand.</p></div>`;
+  <h2>Tor des Spieltags</h2><p>Für jeden Spieltag gibt es zwei Tore des Spieltags. Bei den Experten gewinnt das fertig bewertete Tor mit dem höchsten Schnitt der drei Noten. In der Community gewinnt das Tor mit dem besten Durchschnitt der Community-Noten. Bei Gleichstand gewinnt das Tor mit mehr Stimmen bzw. das frühere Tor. Solange noch abgestimmt wird, ist es ein Zwischenstand.</p></div>`;
 }
 
 function route(){
