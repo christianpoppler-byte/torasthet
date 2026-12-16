@@ -13,6 +13,7 @@ const view=document.getElementById("view");
 let tried=false,lastErr="",setupMsg="",M=[],sb=null,me=null,experts=[],names={},online=false,loginOpen=false;
 const votes=new Map(),counts=new Map(),prov=new Map(),clips=new Map(),videos=new Map();
 // Community: ohne Anmeldung eine zufällige Geräte-ID, mit Anmeldung die Konto-ID (Benutzername + Passwort)
+const gOpen=new Set(),gShut=new Set();
 const community=new Map(),myC=new Map(),cOpen=new Set();const cmCount=new Map(),cmList=new Map(),cmOpen=new Set(),cmDraft=new Map();
 view.addEventListener("input",ev=>{const f=ev.target.closest("[data-cmform]");if(f) cmDraft.set(Number(f.dataset.cmform),ev.target.value)});
 let visitStats=null,userStats=null,loginMode="login",acctOpen=false;
@@ -104,7 +105,18 @@ function renderGoal(m,g){
       `<label class="clip">Stelle im Video (m:ss) <input inputmode="numeric" data-clip="${g.id}" value="${esc(fmtT(clips.get(g.id)))}" placeholder="1:42"></label>`;
   }
   const own=isExpert()&&!s.done&&s.mine!==undefined?` · deine Note ${s.mine}`:"";
-  return `<div class="goal"><div class="gh"><span class="gmin">${g.min}'</span><span class="gname">${name}</span><span class="gside">${esc(sn(side))}${own}</span>${tags}${res}</div>${tools}${m.fin&&online?fanBox(g):""}${m.fin&&online?commentBox(g):""}</div>`;
+  const body=tools+(m.fin&&online?fanBox(g)+commentBox(g):"");
+  const head=`<span class="gmin">${g.min}'</span><span class="gname">${name}</span><span class="gside">${esc(sn(side))}${own}</span>${tags}${res}`;
+  if(!body) return `<div class="goal"><div class="gh">${head}</div></div>`;
+  const open=goalOpen(m,g,s), n=cmCount.get(g.id)||0;
+  const hint=!open&&n?`<span class="ghint">💬 ${n}</span>`:"";
+  return `<div class="goal${open?" open":""}"><div class="gh" data-gt="${g.id}"><span class="gmin">${g.min}'</span><span class="gname">${name}</span><span class="gside">${esc(sn(side))}${own}</span>${tags}<span class="gend">${res}${hint}<button class="gtog" data-gt="${g.id}" aria-expanded="${open}" aria-label="${open?"Zuklappen":"Aufklappen"}: ${esc(g.n)}, ${g.min}. Minute"><svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M5 7.5l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></span></div>${open?`<div class="gbody">${body}</div>`:""}</div>`;
+}
+// Aufklappen: zu ist der Normalfall. Für Experten bleiben Tore offen, die sie noch bewerten müssen.
+function goalOpen(m,g,s){
+  if(gOpen.has(g.id)) return true;
+  if(gShut.has(g.id)) return false;
+  return isExpert()&&(m.fin||isLiveWindow(m))&&s.mine===undefined;
 }
 
 const fanAvg=c=>de(Math.round(c.avg*10)/10);
@@ -397,6 +409,10 @@ view.addEventListener("submit",async ev=>{
 });
 
 view.addEventListener("click",async ev=>{
+  const gt=ev.target.closest("[data-gt]");
+  if(gt&&!ev.target.closest("a")){const g=Number(gt.dataset.gt),el=gt.closest(".goal");
+    if(el.classList.contains("open")){gOpen.delete(g);gShut.add(g)}else{gShut.delete(g);gOpen.add(g)}
+    render();return}
   if(ev.target.closest("[data-clogin]")){openLogin("login");return}
   const cmt=ev.target.closest("[data-cm]");if(cmt){const g=Number(cmt.dataset.cm);if(cmOpen.has(g)) cmOpen.delete(g); else{cmOpen.add(g);loadComments(g)}render();return}
   const cmd=ev.target.closest("[data-cmdel]");if(cmd){const g=Number(cmd.dataset.cmg);
@@ -420,7 +436,7 @@ view.addEventListener("click",async ev=>{
     if(error){flash("Deine Community-Note wurde nicht gespeichert. Bitte nochmal tippen.");return}
     myC.set(g,v);cOpen.delete(g);await loadCommunity();render();return}
   const r=ev.target.closest("[data-v]");
-  if(r&&sb&&isExpert()){const g=Number(r.dataset.g),v=Number(r.dataset.v);
+  if(r&&sb&&isExpert()){const g=Number(r.dataset.g),v=Number(r.dataset.v);gOpen.add(g);gShut.delete(g);
     r.parentElement.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",b===r));
     const {error}=await sb.from("votes").upsert({goal_id:g,match_id:Number(r.dataset.m),user_id:me,score:v,updated_at:new Date().toISOString()},{onConflict:"goal_id,user_id"});
     if(error){flash("Speichern hat nicht geklappt. Bitte nochmal tippen.");return}

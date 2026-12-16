@@ -77,6 +77,15 @@ main{padding:18px 0 48px}
 .vid input{flex:1 1 220px;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--bg);font-size:16px}
 .goal{border-top:1px solid var(--line);padding:12px 16px}
 .gh{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.gh[data-gt]{cursor:pointer;-webkit-tap-highlight-color:transparent;align-items:center}
+.gtog{flex:none;width:36px;height:36px;margin:-6px -8px -6px 0;display:inline-flex;align-items:center;justify-content:center;border:0;background:none;color:var(--mute);border-radius:99px;padding:0}
+.gtog svg{transition:transform .15s}
+.goal.open .gtog svg{transform:rotate(180deg)}
+.gh[data-gt]:hover .gtog{color:var(--ink)}
+.ghint{font-size:13px;color:var(--mute);white-space:nowrap}
+.gend{margin-left:auto;display:flex;gap:8px;align-items:center}
+.gend .gres{margin-left:0}
+.gbody{margin-top:2px}
 .gmin{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:20px;min-width:3.2ch}
 .gname{font-weight:600}
 .gname a{color:inherit;text-decoration-color:var(--hot);text-underline-offset:3px}
