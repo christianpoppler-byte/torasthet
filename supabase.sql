@@ -238,3 +238,8 @@ alter table public.community_sessions enable row level security;
 
 -- Community-Konten für Experten: community_user_stats() liefert Benutzername, Registrierung und Zahl der Noten
 -- (nur angemeldete Experten, sonst Fehler 'nur fuer Experten').
+
+-- Kommentare unter Toren (Dezember 2026): Tabelle goal_comments, nur über Funktionen erreichbar.
+-- comment_counts(), goal_comments_list(p_goal, p_token), comment_add(p_goal, p_body, p_token), comment_delete(p_id, p_token).
+-- Schreiben: angemeldete Experten oder Community-Konten (max. 10 Kommentare in 10 Minuten, je 500 Zeichen).
+-- Löschen: eigene Kommentare, Experten dürfen alle löschen.

@@ -13,7 +13,9 @@ const view=document.getElementById("view");
 let tried=false,lastErr="",setupMsg="",M=[],sb=null,me=null,experts=[],names={},online=false,loginOpen=false;
 const votes=new Map(),counts=new Map(),prov=new Map(),clips=new Map(),videos=new Map();
 // Community: ohne Anmeldung eine zufällige Geräte-ID, mit Anmeldung die Konto-ID (Benutzername + Passwort)
-const community=new Map(),myC=new Map(),cOpen=new Set();let visitStats=null,userStats=null,loginMode="login",acctOpen=false;
+const community=new Map(),myC=new Map(),cOpen=new Set();const cmCount=new Map(),cmList=new Map(),cmOpen=new Set(),cmDraft=new Map();
+view.addEventListener("input",ev=>{const f=ev.target.closest("[data-cmform]");if(f) cmDraft.set(Number(f.dataset.cmform),ev.target.value)});
+let visitStats=null,userStats=null,loginMode="login",acctOpen=false;
 const mkId=()=>crypto.randomUUID?crypto.randomUUID():"10000000-1000-4000-8000-100000000000".replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16));
 const DEVICE=()=>{try{let v=localStorage.getItem("torast_voter");if(!v||!/^[0-9a-f-]{36}$/i.test(v)){v=mkId();localStorage.setItem("torast_voter",v)}return v}catch(e){return mkId()}};
 // Community-Konto: ein zufälliger Schlüssel, der nach 30 Tagen abläuft (die Datenbank prüft ihn bei jeder Stimme)
@@ -102,7 +104,7 @@ function renderGoal(m,g){
       `<label class="clip">Stelle im Video (m:ss) <input inputmode="numeric" data-clip="${g.id}" value="${esc(fmtT(clips.get(g.id)))}" placeholder="1:42"></label>`;
   }
   const own=isExpert()&&!s.done&&s.mine!==undefined?` · deine Note ${s.mine}`:"";
-  return `<div class="goal"><div class="gh"><span class="gmin">${g.min}'</span><span class="gname">${name}</span><span class="gside">${esc(sn(side))}${own}</span>${tags}${res}</div>${tools}${m.fin&&online?fanBox(g):""}</div>`;
+  return `<div class="goal"><div class="gh"><span class="gmin">${g.min}'</span><span class="gname">${name}</span><span class="gside">${esc(sn(side))}${own}</span>${tags}${res}</div>${tools}${m.fin&&online?fanBox(g):""}${m.fin&&online?commentBox(g):""}</div>`;
 }
 
 const fanAvg=c=>de(Math.round(c.avg*10)/10);
@@ -116,6 +118,22 @@ function fanBox(g){
   return `<div class="fanrate"><span class="fan">Deine Community-Note. Den Schnitt der Community siehst du danach.</span><div class="rate fan-r" role="group" aria-label="Deine Community-Note für ${esc(g.n)}">`+Array.from({length:11},(_,i)=>`<button data-cv="${g.id}" data-cval="${i}" aria-pressed="${mine===i}">${i}</button>`).join("")+`</div></div>`;
 }
 
+// Kommentare: aufklappbar unter jedem Tor, schreiben nur für angemeldete Mitglieder
+const ago=d=>{const s=(Date.now()-new Date(d).getTime())/1000;if(s<60) return "gerade eben";if(s<3600) return `vor ${Math.floor(s/60)} Min.`;if(s<86400) return `vor ${Math.floor(s/3600)} Std.`;return new Date(d).toLocaleDateString("de-DE",{day:"2-digit",month:"2-digit",year:"2-digit"})};
+function commentBox(g){
+  const n=cmCount.get(g.id)||0,open=cmOpen.has(g.id);
+  const btn=`<button class="linkbtn cmtoggle" data-cm="${g.id}" aria-expanded="${open}">💬 ${n?`${n} ${n===1?"Kommentar":"Kommentare"}`:"Kommentieren"}</button>`;
+  if(!open) return `<div class="cm">${btn}</div>`;
+  const list=cmList.get(g.id);
+  const items=!list?`<p class="wait">Lade …</p>`:list.length?list.map(c=>`<li><span class="cmh"><b>${esc(c.name)}</b>${c.is_expert?` <span class="cmx">Experte</span>`:""} <span class="wait">${esc(ago(c.created_at))}</span>${c.own||isExpert()?` <button class="linkbtn" data-cmdel="${c.id}" data-cmg="${g.id}">löschen</button>`:""}</span><span class="cmb">${esc(c.body)}</span></li>`).join(""):`<p class="wait">Noch keine Kommentare.</p>`;
+  const form=(me&&isExpert())||cAcc?`<form class="cmf" data-cmform="${g.id}"><textarea name="body" maxlength="500" rows="2" placeholder="Dein Kommentar zu diesem Tor" required>${esc(cmDraft.get(g.id)||"")}</textarea><button class="btn" type="submit">Senden</button></form>`:`<p class="wait"><button class="linkbtn" data-clogin="1">Anmelden</button>, um mitzureden.</p>`;
+  return `<div class="cm">${btn}<ul class="cml">${items}</ul>${form}</div>`;
+}
+async function loadComments(gid){
+  if(!sb) return;
+  const {data,error}=await sb.rpc("goal_comments_list",{p_goal:gid,p_token:cAcc?cAcc.token:null});
+  cmList.set(gid,error?[]:(data||[]));cmCount.set(gid,(data||[]).length);render();
+}
 function renderMatch(m){
   const e=evalMatch(m);
   const live=isLiveWindow(m), last=m.g.at(-1);
@@ -277,7 +295,7 @@ function rules(){
   <h2>Korrigiertes Ergebnis</h2><p>Statt 1 zählt jedes Tor so viel wie seine Wertung. Eigentore zählen für die Mannschaft, die davon profitiert. Aus den korrigierten Ergebnissen entstehen Ästhetiktabelle (3 Punkte für einen Sieg, 1 für ein Unentschieden) und Torjägerliste.</p>
   <h2>Wer sieht was</h2><p>Sobald ein Experte abgestimmt hat, erscheint ein vorläufiges Ergebnis in Grau: der Schnitt der bisherigen Noten, aber nicht, wer was gegeben hat. Ein Experte sieht das vorläufige Ergebnis erst, wenn er selbst abgestimmt hat, damit sich niemand beeinflussen lässt. Die einzelnen Noten mit Kürzel erscheinen, wenn alle drei abgestimmt haben. Unbewertete Tore zählen im vorläufigen Ergebnis normal als 1 Tor. Ist ein Tor fertig bewertet, führt ein Tipp auf den Torschützen zum Zusammenfassungsvideo, an die Stelle des Tores, sobald ein Experte sie eingetragen hat.</p>
   <h2>Die Community-Note</h2><p>Jeder Besucher kann jedem Tor eines beendeten Spiels selbst eine Note von 0 bis 10 geben, eine Stimme pro Tor, später änderbar. Dafür meldest du dich oben über „Anmelden“ mit einem Benutzernamen an oder registrierst dich neu. Deine Noten hast du dann auf jedem Gerät dabei. Eine Anmeldung gilt 30 Tage. Experten melden sich über denselben Knopf mit ihrer E-Mail an und werden automatisch als Experten erkannt. Den Schnitt der Community siehst du erst nach deiner eigenen Stimme. Die Community-Note zählt nicht für Ästhetiktabelle und Torjäger. Dafür gibt es den eigenen Bereich „Community“ mit den schönsten Toren laut Community.</p>
-  <h2>Tor des Spieltags</h2><p>Für jeden Spieltag gibt es zwei Tore des Spieltags. Bei den Experten gewinnt das fertig bewertete Tor mit dem höchsten Schnitt der drei Noten. In der Community gewinnt das Tor mit dem besten Durchschnitt der Community-Noten. Bei Gleichstand gewinnt das Tor mit mehr Stimmen bzw. das frühere Tor. Solange noch abgestimmt wird, ist es ein Zwischenstand.</p></div>`;
+  <h2>Kommentare</h2><p>Unter jedem Tor eines beendeten Spiels kann jedes angemeldete Mitglied einen Kommentar schreiben, Gäste können mitlesen. Kommentare von Experten sind markiert. Eigene Kommentare kannst du löschen, die Experten können jeden Kommentar löschen.</p><h2>Tor des Spieltags</h2><p>Für jeden Spieltag gibt es zwei Tore des Spieltags. Bei den Experten gewinnt das fertig bewertete Tor mit dem höchsten Schnitt der drei Noten. In der Community gewinnt das Tor mit dem besten Durchschnitt der Community-Noten. Bei Gleichstand gewinnt das Tor mit mehr Stimmen bzw. das frühere Tor. Solange noch abgestimmt wird, ist es ein Zwischenstand.</p></div>`;
 }
 
 function route(){
@@ -287,7 +305,7 @@ function route(){
   if(h==="tabelle") table(); else if(h==="torjaeger") scorers(); else if(h==="experten") expertsView(); else if(h==="community"||h==="fans") communityView(); else if(h==="regeln") rules(); else renderSpiele();
   stats();setRole();
 }
-const typing=()=>view.contains(document.activeElement)&&document.activeElement.tagName==="INPUT";
+const typing=()=>view.contains(document.activeElement)&&/^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName);
 function render(){if(typing()){pending=true;return}const y=window.scrollY;route();window.scrollTo(0,y)}
 view.addEventListener("focusout",()=>setTimeout(()=>{if(pending&&!typing()){pending=false;render()}},0));
 addEventListener("hashchange",route);
@@ -316,6 +334,14 @@ async function pwned(pw){
 }
 const PWNED="Dieses Passwort ist schon in öffentlichen Datenlecks aufgetaucht. Bitte nimm ein anderes.";
 view.addEventListener("submit",async ev=>{
+  if(ev.target.dataset.cmform){ev.preventDefault();const g=Number(ev.target.dataset.cmform),ta=ev.target.querySelector("textarea"),body=ta.value.trim();if(!body) return;
+    const btn=ev.target.querySelector("button");btn.disabled=true;
+    const {error}=await sb.rpc("comment_add",{p_goal:g,p_body:body,p_token:cAcc?cAcc.token:null});
+    btn.disabled=false;
+    if(error){const t=String(error.message||"");
+      if(/not_logged_in/.test(t)&&cAcc){setAccount(null);openLogin("login");flash("Deine Anmeldung ist abgelaufen. Bitte melde dich neu an.");return}
+      flash(/too_many/.test(t)?"Du hast gerade sehr viele Kommentare geschrieben. Bitte warte ein paar Minuten.":/body_invalid/.test(t)?"Ein Kommentar darf höchstens 500 Zeichen haben.":"Dein Kommentar wurde nicht gespeichert. Bitte noch einmal versuchen.");return}
+    ta.value="";cmDraft.delete(g);await loadComments(g);return}
   if(ev.target.id==="acctForm"){
     ev.preventDefault();
     const f=new FormData(ev.target),msg=document.getElementById("acctMsg"),old=String(f.get("old")||""),pw=String(f.get("pw")||"");
@@ -371,6 +397,10 @@ view.addEventListener("submit",async ev=>{
 
 view.addEventListener("click",async ev=>{
   if(ev.target.closest("[data-clogin]")){openLogin("login");return}
+  const cmt=ev.target.closest("[data-cm]");if(cmt){const g=Number(cmt.dataset.cm);if(cmOpen.has(g)) cmOpen.delete(g); else{cmOpen.add(g);loadComments(g)}render();return}
+  const cmd=ev.target.closest("[data-cmdel]");if(cmd){const g=Number(cmd.dataset.cmg);
+    const {error}=await sb.rpc("comment_delete",{p_id:Number(cmd.dataset.cmdel),p_token:cAcc?cAcc.token:null});
+    if(error) flash("Löschen hat nicht geklappt.");await loadComments(g);return}
   if(ev.target.closest("[data-logout]")){acctOpen=false;
     if(me){await sb.auth.signOut();return}
     if(cAcc){const t=cAcc.token;setAccount(null);sb.rpc("community_logout",{p_token:t}).then(()=>{},()=>{});dayChosen=false;day=pickDay();await loadCommunity();render()}
@@ -416,6 +446,7 @@ async function loadCommunity(){
   if(!sb) return;
   try{
     const [cs,mine]=await timeout(Promise.all([sb.rpc("community_scores"),cAcc?sb.rpc("my_community_votes_auth",{p_token:cAcc.token}):Promise.resolve({data:[],error:null})]));
+    sb.rpc("comment_counts").then(({data,error})=>{if(error) return;cmCount.clear();for(const x of data||[]) cmCount.set(Number(x.goal_id),x.n)},()=>{});
     if(!cs.error){community.clear();for(const x of cs.data||[]) community.set(Number(x.goal_id),{n:x.n,avg:Number(x.avg)})}
     if(!mine.error){myC.clear();for(const x of mine.data||[]) myC.set(Number(x.goal_id),x.score)}
   }catch(e){}
