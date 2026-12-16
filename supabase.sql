@@ -243,3 +243,6 @@ alter table public.community_sessions enable row level security;
 -- comment_counts(), goal_comments_list(p_goal, p_token), comment_add(p_goal, p_body, p_token), comment_delete(p_id, p_token).
 -- Schreiben: angemeldete Experten oder Community-Konten (max. 10 Kommentare in 10 Minuten, je 500 Zeichen).
 -- Löschen: eigene Kommentare, Experten dürfen alle löschen.
+
+-- Sperrliste für Benutzernamen (Dezember 2026): _username_blocked(name) sperrt rechtsextreme Codes
+-- (z. B. 88, 18, 1488, HH, SS) und Begriffe. community_signup meldet dann 'name_blocked'.

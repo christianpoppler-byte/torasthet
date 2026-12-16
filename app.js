@@ -385,6 +385,7 @@ view.addEventListener("submit",async ev=>{
   if(error||!row){const t=String(error&&error.message||"");
     msg.textContent=slow(error)?"Keine Antwort vom Server. Bitte noch einmal versuchen.":
       /name_taken/.test(t)?"Den Benutzernamen gibt es schon. Bitte einen anderen wählen.":
+      /name_blocked/.test(t)?"Dieser Benutzername ist nicht erlaubt. Bitte wähle einen anderen.":
       /name_invalid/.test(t)?"Der Benutzername braucht 3 bis 20 Zeichen: Buchstaben, Zahlen, Punkt, Strich oder Unterstrich.":
       /pw_short/.test(t)?"Das Passwort braucht mindestens 6 Zeichen.":
       /locked/.test(t)?"Zu viele Fehlversuche. Bitte in 5 Minuten noch einmal versuchen.":
