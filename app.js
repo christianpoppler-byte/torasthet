@@ -155,7 +155,8 @@ function matchOpen(m){
 }
 function matchGoals(m){
   const open=matchOpen(m),label=open?"Tore ausblenden":"Tore anzeigen";
-  const btn=`<button class="mtog" data-mt="${m.id}" aria-expanded="${open}">${label}<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M5 7.5l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
+  const st=isExpert()&&(m.fin||isLiveWindow(m))?(m.g.every(g=>gs(g).mine!==undefined)?`<span class="mst ok">✓ bewertet</span>`:`<span class="mst">noch offen</span>`):"";
+  const btn=`<button class="mtog" data-mt="${m.id}" aria-expanded="${open}">${label}${st}<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M5 7.5l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
   if(!open) return btn;
   return btn+(isExpert()&&m.fin?vidBox(m):"")+m.g.map(g=>renderGoal(m,g)).join("")+btn;
 }
