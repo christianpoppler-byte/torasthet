@@ -246,3 +246,7 @@ alter table public.community_sessions enable row level security;
 
 -- Sperrliste für Benutzernamen (Dezember 2026): _username_blocked(name) sperrt rechtsextreme Codes
 -- (z. B. 88, 18, 1488, HH, SS) und Begriffe. community_signup meldet dann 'name_blocked'.
+
+-- Beleidigungsfilter für Kommentare (Dezember 2026): _comment_blocked(text) normalisiert Schreibweisen
+-- (Ziffern statt Buchstaben, Umlaute, wiederholte Buchstaben, Trennzeichen) und prüft gegen eine Wortliste.
+-- comment_add meldet dann 'body_blocked'.

@@ -340,7 +340,7 @@ view.addEventListener("submit",async ev=>{
     btn.disabled=false;
     if(error){const t=String(error.message||"");
       if(/not_logged_in/.test(t)&&cAcc){setAccount(null);openLogin("login");flash("Deine Anmeldung ist abgelaufen. Bitte melde dich neu an.");return}
-      flash(/too_many/.test(t)?"Du hast gerade sehr viele Kommentare geschrieben. Bitte warte ein paar Minuten.":/body_invalid/.test(t)?"Ein Kommentar darf höchstens 500 Zeichen haben.":"Dein Kommentar wurde nicht gespeichert. Bitte noch einmal versuchen.");return}
+      flash(/body_blocked/.test(t)?"Bitte bleib fair: Dein Kommentar enthält ein Wort, das hier nicht erlaubt ist.":/too_many/.test(t)?"Du hast gerade sehr viele Kommentare geschrieben. Bitte warte ein paar Minuten.":/body_invalid/.test(t)?"Ein Kommentar darf höchstens 500 Zeichen haben.":"Dein Kommentar wurde nicht gespeichert. Bitte noch einmal versuchen.");return}
     ta.value="";cmDraft.delete(g);await loadComments(g);return}
   if(ev.target.id==="acctForm"){
     ev.preventDefault();
