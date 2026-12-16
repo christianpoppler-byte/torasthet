@@ -13,7 +13,7 @@ const view=document.getElementById("view");
 let tried=false,lastErr="",setupMsg="",M=[],sb=null,me=null,experts=[],names={},online=false,loginOpen=false;
 const votes=new Map(),counts=new Map(),prov=new Map(),clips=new Map(),videos=new Map();
 // Community: ohne Anmeldung eine zufällige Geräte-ID, mit Anmeldung die Konto-ID (Benutzername + Passwort)
-const gOpen=new Set(),gShut=new Set();
+const mOpen=new Set(),mShut=new Set();
 const community=new Map(),myC=new Map(),cOpen=new Set();const cmCount=new Map(),cmList=new Map(),cmOpen=new Set(),cmDraft=new Map();
 view.addEventListener("input",ev=>{const f=ev.target.closest("[data-cmform]");if(f) cmDraft.set(Number(f.dataset.cmform),ev.target.value)});
 let visitStats=null,userStats=null,loginMode="login",acctOpen=false;
@@ -105,18 +105,7 @@ function renderGoal(m,g){
       `<label class="clip">Stelle im Video (m:ss) <input inputmode="numeric" data-clip="${g.id}" value="${esc(fmtT(clips.get(g.id)))}" placeholder="1:42"></label>`;
   }
   const own=isExpert()&&!s.done&&s.mine!==undefined?` · deine Note ${s.mine}`:"";
-  const body=tools+(m.fin&&online?fanBox(g)+commentBox(g):"");
-  const head=`<span class="gmin">${g.min}'</span><span class="gname">${name}</span><span class="gside">${esc(sn(side))}${own}</span>${tags}${res}`;
-  if(!body) return `<div class="goal"><div class="gh">${head}</div></div>`;
-  const open=goalOpen(m,g,s), n=cmCount.get(g.id)||0;
-  const hint=!open&&n?`<span class="ghint">💬 ${n}</span>`:"";
-  return `<div class="goal${open?" open":""}"><div class="gh" data-gt="${g.id}"><span class="gmin">${g.min}'</span><span class="gname">${name}</span><span class="gside">${esc(sn(side))}${own}</span>${tags}<span class="gend">${res}${hint}<button class="gtog" data-gt="${g.id}" aria-expanded="${open}" aria-label="${open?"Zuklappen":"Aufklappen"}: ${esc(g.n)}, ${g.min}. Minute"><svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M5 7.5l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></span></div>${open?`<div class="gbody">${body}</div>`:""}</div>`;
-}
-// Aufklappen: zu ist der Normalfall. Für Experten bleiben Tore offen, die sie noch bewerten müssen.
-function goalOpen(m,g,s){
-  if(gOpen.has(g.id)) return true;
-  if(gShut.has(g.id)) return false;
-  return isExpert()&&(m.fin||isLiveWindow(m))&&s.mine===undefined;
+  return `<div class="goal"><div class="gh"><span class="gmin">${g.min}'</span><span class="gname">${name}</span><span class="gside">${esc(sn(side))}${own}</span>${tags}${res}</div>${tools}${m.fin&&online?fanBox(g):""}${m.fin&&online?commentBox(g):""}</div>`;
 }
 
 const fanAvg=c=>de(Math.round(c.avg*10)/10);
@@ -146,6 +135,7 @@ async function loadComments(gid){
   const {data,error}=await sb.rpc("goal_comments_list",{p_goal:gid,p_token:cAcc?cAcc.token:null});
   cmList.set(gid,error?[]:(data||[]));cmCount.set(gid,(data||[]).length);render();
 }
+function vidBox(m){const manual=videos.get(m.id)||"";return `<div class="vid"><input type="url" data-vid="${m.id}" value="${esc(manual)}" placeholder="${m.yt?"Automatisch gefunden. Anderen Link hier einfügen":"YouTube-Link zur Zusammenfassung"}" aria-label="YouTube-Link zur Zusammenfassung ${esc(sn(m.h))} gegen ${esc(sn(m.a))}"></div>`}
 function renderMatch(m){
   const e=evalMatch(m);
   const live=isLiveWindow(m), last=m.g.at(-1);
@@ -153,11 +143,26 @@ function renderMatch(m){
   const pm=e?null:provMatch(m);
   const ae=e?`<span class="ae">Ästhetik ${de(e[0])}:${de(e[1])}</span>`:pm?`<span class="ae prov">vorläufig ${de(pm[0])}:${de(pm[1])}</span>`:"";
   const id=videoId(m), manual=videos.get(m.id)||"";
-  const vid=isExpert()&&m.fin?`<div class="vid"><input type="url" data-vid="${m.id}" value="${esc(manual)}" placeholder="${m.yt?"Automatisch gefunden. Anderen Link hier einfügen":"YouTube-Link zur Zusammenfassung"}" aria-label="YouTube-Link zur Zusammenfassung ${esc(sn(m.h))} gegen ${esc(sn(m.a))}"></div>`:"";
+  const vid=isExpert()&&m.fin?vidBox(m):"";
   const watch=id?`<a class="watch" href="https://www.youtube.com/watch?v=${esc(id)}" target="_blank" rel="noopener">▶ Zusammenfassung ansehen</a>`:"";
   const st=live?`<span class="livebadge">LIVE</span>`:!m.fin?"noch nicht gespielt":e?"fertig bewertet":m.g.length?"Bewertung läuft":"";
   const vidNote=m.fin&&!id&&m.g.length?" · noch kein Video":"";
-  return `<article class="match"><div class="mh"><span class="t">${esc(sn(m.h))}</span><span class="score"><span class="real num">${real}</span>${ae}</span><span class="t t2">${esc(sn(m.a))}</span></div><div class="meta"><span>${when(m.d)}</span><span>${st}${vidNote}</span>${watch}</div>${vid}${m.g.map(g=>renderGoal(m,g)).join("")}</article>`;
+  return `<article class="match"><div class="mh"><span class="t">${esc(sn(m.h))}</span><span class="score"><span class="real num">${real}</span>${ae}</span><span class="t t2">${esc(sn(m.a))}</span></div><div class="meta"><span>${when(m.d)}</span><span>${st}${vidNote}</span>${watch}</div>${m.g.length?matchGoals(m):vid}</article>`;
+}
+// Tore aufklappen: zu ist der Normalfall. Für Experten sind Spiele offen, in denen sie noch Tore bewerten müssen.
+function matchOpen(m){
+  if(mOpen.has(m.id)) return true;
+  if(mShut.has(m.id)) return false;
+  return isExpert()&&(m.fin||isLiveWindow(m))&&m.g.some(g=>gs(g).mine===undefined);
+}
+function matchGoals(m){
+  const open=matchOpen(m),n=m.g.length,c=m.g.reduce((a,g)=>a+(cmCount.get(g.id)||0),0);
+  const label=open?"Tore ausblenden":`${n} ${n===1?"Tor":"Tore"} anzeigen`+(c&&online?` · 💬 ${c}`:"");
+  const own=isExpert()&&(m.fin||isLiveWindow(m))?m.g.filter(g=>gs(g).mine===undefined).length:0;
+  const todo=!open&&own?` <span class="mtodo">${own} für dich</span>`:"";
+  const btn=`<button class="mtog" data-mt="${m.id}" aria-expanded="${open}">${label}${todo}<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M5 7.5l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
+  if(!open) return btn;
+  return (isExpert()&&m.fin?vidBox(m):"")+m.g.map(g=>renderGoal(m,g)).join("")+btn;
 }
 
 function topBox(){
@@ -409,10 +414,12 @@ view.addEventListener("submit",async ev=>{
 });
 
 view.addEventListener("click",async ev=>{
-  const gt=ev.target.closest("[data-gt]");
-  if(gt&&!ev.target.closest("a")){const g=Number(gt.dataset.gt),el=gt.closest(".goal");
-    if(el.classList.contains("open")){gOpen.delete(g);gShut.add(g)}else{gShut.delete(g);gOpen.add(g)}
-    render();return}
+  const mt=ev.target.closest("[data-mt]");
+  if(mt){const id=Number(mt.dataset.mt),was=mt.getAttribute("aria-expanded")==="true";
+    if(was){mOpen.delete(id);mShut.add(id)}else{mShut.delete(id);mOpen.add(id)}
+    render();
+    if(was){const c=[...document.querySelectorAll("[data-mt]")].find(b=>Number(b.dataset.mt)===id);if(c){const top=c.closest(".match").getBoundingClientRect().top;if(top<0) c.closest(".match").scrollIntoView({block:"start"})}}
+    return}
   if(ev.target.closest("[data-clogin]")){openLogin("login");return}
   const cmt=ev.target.closest("[data-cm]");if(cmt){const g=Number(cmt.dataset.cm);if(cmOpen.has(g)) cmOpen.delete(g); else{cmOpen.add(g);loadComments(g)}render();return}
   const cmd=ev.target.closest("[data-cmdel]");if(cmd){const g=Number(cmd.dataset.cmg);
@@ -436,7 +443,7 @@ view.addEventListener("click",async ev=>{
     if(error){flash("Deine Community-Note wurde nicht gespeichert. Bitte nochmal tippen.");return}
     myC.set(g,v);cOpen.delete(g);await loadCommunity();render();return}
   const r=ev.target.closest("[data-v]");
-  if(r&&sb&&isExpert()){const g=Number(r.dataset.g),v=Number(r.dataset.v);gOpen.add(g);gShut.delete(g);
+  if(r&&sb&&isExpert()){const g=Number(r.dataset.g),v=Number(r.dataset.v);mOpen.add(Number(r.dataset.m));mShut.delete(Number(r.dataset.m));
     r.parentElement.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",b===r));
     const {error}=await sb.from("votes").upsert({goal_id:g,match_id:Number(r.dataset.m),user_id:me,score:v,updated_at:new Date().toISOString()},{onConflict:"goal_id,user_id"});
     if(error){flash("Speichern hat nicht geklappt. Bitte nochmal tippen.");return}
