@@ -149,18 +149,13 @@ function renderMatch(m){
   const vidNote=m.fin&&!id&&m.g.length?" · noch kein Video":"";
   return `<article class="match"><div class="mh"><span class="t">${esc(sn(m.h))}</span><span class="score"><span class="real num">${real}</span>${ae}</span><span class="t t2">${esc(sn(m.a))}</span></div><div class="meta"><span>${when(m.d)}</span><span>${st}${vidNote}</span>${watch}</div>${m.g.length?matchGoals(m):vid}</article>`;
 }
-// Tore aufklappen: zu ist der Normalfall. Für Experten sind Spiele offen, in denen sie noch Tore bewerten müssen.
+// Tore aufklappen: alle Spiele starten zugeklappt.
 function matchOpen(m){
-  if(mOpen.has(m.id)) return true;
-  if(mShut.has(m.id)) return false;
-  return isExpert()&&(m.fin||isLiveWindow(m))&&m.g.some(g=>gs(g).mine===undefined);
+  return mOpen.has(m.id);
 }
 function matchGoals(m){
-  const open=matchOpen(m),n=m.g.length,c=m.g.reduce((a,g)=>a+(cmCount.get(g.id)||0),0);
-  const label=open?"Tore ausblenden":`${n} ${n===1?"Tor":"Tore"} anzeigen`+(c&&online?` · 💬 ${c}`:"");
-  const own=isExpert()&&(m.fin||isLiveWindow(m))?m.g.filter(g=>gs(g).mine===undefined).length:0;
-  const todo=!open&&own?` <span class="mtodo">${own} für dich</span>`:"";
-  const btn=`<button class="mtog" data-mt="${m.id}" aria-expanded="${open}">${label}${todo}<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M5 7.5l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
+  const open=matchOpen(m),label=open?"Tore ausblenden":"Tore anzeigen";
+  const btn=`<button class="mtog" data-mt="${m.id}" aria-expanded="${open}">${label}<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M5 7.5l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
   if(!open) return btn;
   return (isExpert()&&m.fin?vidBox(m):"")+m.g.map(g=>renderGoal(m,g)).join("")+btn;
 }
