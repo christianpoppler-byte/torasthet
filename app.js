@@ -109,8 +109,8 @@ function renderGoal(m,g){
   else if(online&&s.blind) res=s.mine!==undefined?`<span class="gres mine">deine Note <b>${s.mine}</b></span>`:`<span class="gres wait">noch nicht bewertet</span>`;
   else if(online) res=`<span class="gres wait">${s.count}/3 Experten</span>`;
   let tools="";
-  if(isExpert()&&(m.fin||isLiveWindow(m))&&!isConfirmed(m.id)){
-    tools=`<div class="rate" role="group" aria-label="Deine Note für ${esc(g.n)}">`+Array.from({length:11},(_,i)=>`<button data-g="${g.id}" data-m="${m.id}" data-v="${i}" aria-pressed="${s.mine===i}">${i}</button>`).join("")+`</div>`+
+  if(isExpert()&&(m.fin||isLiveWindow(m))){
+    tools=(isConfirmed(m.id)?"":`<div class="rate" role="group" aria-label="Deine Note für ${esc(g.n)}">`+Array.from({length:11},(_,i)=>`<button data-g="${g.id}" data-m="${m.id}" data-v="${i}" aria-pressed="${s.mine===i}">${i}</button>`).join("")+`</div>`)+
       `<label class="clip">Stelle im Video (m:ss) <input inputmode="numeric" data-clip="${g.id}" value="${esc(fmtT(clips.get(g.id)))}" placeholder="1:42"></label>`;
   }
   const own=isExpert()&&!s.done&&!s.blind&&s.mine!==undefined?` · deine Note ${s.mine}`:"";
