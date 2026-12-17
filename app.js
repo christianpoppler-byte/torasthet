@@ -74,7 +74,10 @@ function videoId(m){
 }
 function ytLink(m,gid){const id=videoId(m);if(!id) return null;const t=clips.get(gid);return `https://www.youtube.com/watch?v=${id}`+(t!=null?`&t=${t}s`:"")}
 const fmtT=s=>s==null?"":`${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}`;
-const parseT=x=>{x=x.trim();if(!x) return null;const m=x.match(/^(\d{1,3})(?::(\d{1,2}))?$/);if(!m) return undefined;return m[2]!=null?Number(m[1])*60+Number(m[2]):Number(m[1])};
+const parseT=x=>{x=x.trim();if(!x) return null; // erlaubt 3:40, 3,40, 3.40, 3 40 oder 340
+  let m=x.match(/^(\d{1,3})\s*[:.,;\-\s]\s*(\d{1,2})$/);if(m) return Number(m[2])>59?undefined:Number(m[1])*60+Number(m[2]);
+  m=x.match(/^\d{1,5}$/);if(!m) return undefined;if(x.length<=2) return Number(x); // 45 = 0:45
+  const sec=Number(x.slice(-2));return sec>59?undefined:Number(x.slice(0,-2))*60+sec};
 
 function stats(){
   let all=0,done=0;for(const m of M) for(const g of m.g){all++;if(gs(g).done) done++}
@@ -487,7 +490,7 @@ view.addEventListener("change",async ev=>{
     if(!/^https:\/\/(www\.|m\.)?(youtube\.com|youtu\.be)\//.test(v)){flash("Bitte einen YouTube-Link einfügen, der mit https:// beginnt.");return}
     const {error}=await sb.from("videos").upsert({match_id:Number(t.dataset.vid),url:v},{onConflict:"match_id"});
     if(error) flash("Link nicht gespeichert."); else loadDb();}
-  if(t.dataset.clip){const s=parseT(t.value);if(s===undefined){flash("Stelle bitte als Minuten:Sekunden eingeben, z. B. 1:42.");return}
+  if(t.dataset.clip){const s=parseT(t.value);if(s===undefined){flash("Stelle bitte als Minuten und Sekunden eingeben, z. B. 1:42, 1,42 oder 142.");return}
     if(s===null) return;
     const {error}=await sb.from("clips").upsert({goal_id:Number(t.dataset.clip),seconds:s},{onConflict:"goal_id"});
     if(error) flash("Stelle nicht gespeichert."); else loadDb();}
