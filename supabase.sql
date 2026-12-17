@@ -250,3 +250,43 @@ alter table public.community_sessions enable row level security;
 -- Beleidigungsfilter für Kommentare (Dezember 2026): _comment_blocked(text) normalisiert Schreibweisen
 -- (Ziffern statt Buchstaben, Umlaute, wiederholte Buchstaben, Trennzeichen) und prüft gegen eine Wortliste.
 -- comment_add meldet dann 'body_blocked'.
+
+-- ------------------------------------------------------------------
+-- Bewertung pro Spiel bestätigen (Dezember 2026)
+-- Ein Experte sieht die Noten der anderen für ein Spiel erst, wenn er seine eigenen bestätigt hat.
+-- Danach sind seine Noten für dieses Spiel fest.
+create table if not exists public.confirmations (
+  match_id bigint not null,
+  user_id uuid not null references public.experts(user_id) on delete cascade,
+  confirmed_at timestamptz not null default now(),
+  primary key (match_id, user_id)
+);
+alter table public.confirmations enable row level security;
+drop policy if exists "bestaetigungen lesen" on public.confirmations;
+create policy "bestaetigungen lesen" on public.confirmations for select to anon, authenticated using (true);
+drop policy if exists "bestaetigen" on public.confirmations;
+create policy "bestaetigen" on public.confirmations for insert to authenticated
+  with check (user_id = auth.uid() and public.is_expert());
+grant select on public.confirmations to anon, authenticated;
+grant insert on public.confirmations to authenticated;
+
+create or replace function public.has_confirmed(mid bigint) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.confirmations where match_id = mid and user_id = auth.uid())
+$$;
+grant execute on function public.has_confirmed(bigint) to anon, authenticated;
+
+-- Fremde Noten: für Experten erst nach eigener Bestätigung des Spiels
+drop policy if exists "noten lesen" on public.votes;
+create policy "noten lesen" on public.votes for select to anon, authenticated
+  using (user_id = auth.uid() or (public.goal_vote_count(goal_id) >= 3 and (not public.is_expert() or public.has_confirmed(match_id))));
+
+-- Nach dem Bestätigen sind die eigenen Noten für das Spiel fest
+drop policy if exists "noten eintragen" on public.votes;
+create policy "noten eintragen" on public.votes for insert to authenticated
+  with check (user_id = auth.uid() and public.is_expert() and not public.has_confirmed(match_id));
+drop policy if exists "noten aendern" on public.votes;
+create policy "noten aendern" on public.votes for update to authenticated
+  using (user_id = auth.uid() and not public.has_confirmed(match_id))
+  with check (user_id = auth.uid() and public.is_expert() and not public.has_confirmed(match_id));
+-- provisional_scores (vorläufiger Schnitt) liefert Experten nur Spiele, die sie bestätigt haben.
