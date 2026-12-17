@@ -325,3 +325,21 @@ language sql stable security definer set search_path = public as $$
 $$;
 revoke all on function public.goal_comments_list(bigint, text) from public;
 grant execute on function public.goal_comments_list(bigint, text) to anon, authenticated;
+
+-- ------------------------------------------------------------------
+-- Spiel einloggen (Dezember 2026), ersetzt das Bestätigen pro Experte
+-- Der Experte, der als Letzter abstimmt, loggt das Spiel ein. Bis dahin können alle ihre Noten ändern,
+-- danach sind sie fest und die einzelnen Noten für alle sichtbar.
+create table if not exists public.match_locks (
+  match_id bigint primary key,
+  user_id uuid not null references public.experts(user_id) on delete cascade,
+  locked_at timestamptz not null default now()
+);
+alter table public.match_locks enable row level security;
+create policy "einloggen lesen" on public.match_locks for select to anon, authenticated using (true);
+create policy "einloggen" on public.match_locks for insert to authenticated with check (user_id = auth.uid() and public.is_expert());
+grant select on public.match_locks to anon, authenticated;
+grant insert on public.match_locks to authenticated;
+-- is_locked(mid), match_last_voter(): wer pro Spiel zuletzt abgestimmt hat.
+-- votes: fremde Noten erst nach dem Einloggen lesbar, eintragen/ändern nur vorher.
+-- provisional_scores: Experten bekommen den Schnitt nur für Tore, die sie selbst bewertet haben.
