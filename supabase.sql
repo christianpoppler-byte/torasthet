@@ -243,6 +243,7 @@ alter table public.community_sessions enable row level security;
 -- comment_counts(), goal_comments_list(p_goal, p_token), comment_add(p_goal, p_body, p_token), comment_delete(p_id, p_token).
 -- Schreiben: angemeldete Experten oder Community-Konten (max. 10 Kommentare in 10 Minuten, je 500 Zeichen).
 -- Löschen: eigene Kommentare, Experten dürfen alle löschen.
+-- Bearbeiten: nur eigene Kommentare, über comment_edit(p_id, p_body, p_token). Der Beleidigungsfilter gilt auch hier.
 
 -- Sperrliste für Benutzernamen (Dezember 2026): _username_blocked(name) sperrt rechtsextreme Codes
 -- (z. B. 88, 18, 1488, HH, SS) und Begriffe. community_signup meldet dann 'name_blocked'.
@@ -290,3 +291,37 @@ create policy "noten aendern" on public.votes for update to authenticated
   using (user_id = auth.uid() and not public.has_confirmed(match_id))
   with check (user_id = auth.uid() and public.is_expert() and not public.has_confirmed(match_id));
 -- provisional_scores (vorläufiger Schnitt) liefert Experten nur Spiele, die sie bestätigt haben.
+
+-- ------------------------------------------------------------------
+-- Eigene Kommentare bearbeiten (Dezember 2026)
+alter table public.goal_comments add column if not exists edited_at timestamptz;
+
+create or replace function public.comment_edit(p_id bigint, p_body text, p_token text default null)
+returns void language plpgsql security definer set search_path = public as $$
+declare b text := btrim(coalesce(p_body,'')); cu uuid; eu uuid;
+begin
+  if public.is_expert() then eu := auth.uid(); else cu := public._community_user(p_token); end if;
+  if eu is null and cu is null then raise exception 'not_logged_in'; end if;
+  if char_length(b) < 1 or char_length(b) > 500 then raise exception 'body_invalid'; end if;
+  if public._comment_blocked(b) then raise exception 'body_blocked'; end if;
+  update public.goal_comments c set body = b, edited_at = now()
+    where c.id = p_id and ((eu is not null and c.expert_user = eu) or (cu is not null and c.community_user = cu));
+  if not found then raise exception 'not_allowed'; end if;
+end $$;
+revoke all on function public.comment_edit(bigint, text, text) from public;
+grant execute on function public.comment_edit(bigint, text, text) to anon, authenticated;
+
+drop function if exists public.goal_comments_list(bigint, text);
+create function public.goal_comments_list(p_goal bigint, p_token text default null)
+returns table(id bigint, name text, is_expert boolean, body text, created_at timestamptz, own boolean, edited_at timestamptz)
+language sql stable security definer set search_path = public as $$
+  select c.id, coalesce(e.name, u.username, 'Unbekannt'), c.expert_user is not null, c.body, c.created_at,
+    coalesce((c.expert_user is not null and c.expert_user = auth.uid()) or (c.community_user is not null and c.community_user = public._community_user(p_token)), false),
+    c.edited_at
+  from public.goal_comments c
+  left join public.experts e on e.user_id = c.expert_user
+  left join public.community_users u on u.id = c.community_user
+  where c.goal_id = p_goal order by c.created_at
+$$;
+revoke all on function public.goal_comments_list(bigint, text) from public;
+grant execute on function public.goal_comments_list(bigint, text) to anon, authenticated;
