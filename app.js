@@ -19,6 +19,13 @@ function matchIdOf(gid){if(!G2M.has(gid)){G2M.clear();for(const m of M) for(cons
 const isLocked=mid=>locked.has(mid);
 const allVoted=m=>m.g.length>0&&m.g.every(g=>(counts.get(g.id)||0)>=3);
 const canLock=m=>isExpert()&&m.fin&&!isLocked(m.id)&&allVoted(m)&&lastVoter.get(m.id)===me;
+// Der letzte Experte (die anderen beiden haben schon alle Tore bewertet) sieht bis zum Einloggen keinen Schnitt
+function amLast(m){
+  if(!m||!isExpert()||!m.fin||isLocked(m.id)||!m.g.length) return false;
+  if(allVoted(m)) return lastVoter.get(m.id)===me;
+  return m.g.every(g=>{const vs=votes.get(g.id);const mine=vs&&vs.has(me)?1:0;return (counts.get(g.id)||0)-mine>=2});
+}
+const matchOf=gid=>{const id=matchIdOf(gid);return M.find(m=>m.id===id)};
 // Community: ohne Anmeldung eine zufällige Geräte-ID, mit Anmeldung die Konto-ID (Benutzername + Passwort)
 const mOpen=new Set(),mShut=new Set();
 const community=new Map(),myC=new Map(),cOpen=new Set();const cmCount=new Map(),cmList=new Map(),cmOpen=new Set(),cmDraft=new Map(),cmEdit=new Map();
@@ -37,6 +44,7 @@ function gs(g){
   const n=counts.get(g.id)||0;
   const mine=me?vs.get(me):undefined;
   if(n<3||vs.size<3||!isLocked(matchIdOf(g.id))){
+    if(amLast(matchOf(g.id))) return {done:false,count:n,mine,last:true};
     const pv=prov.get(g.id);
     if(pv&&pv.n>0){const pnote=Math.round(pv.avg);return {done:false,count:n,mine,pn:pv.n,pavg:pv.avg,pp:pts(pnote)}}
     return {done:false,count:n,mine};
@@ -109,6 +117,7 @@ function renderGoal(m,g){
   let res="";
   if(s.done) res=`<span class="gres">${s.pairs.map(([u,v])=>`<span class="card" title="${esc(names[u]||"Experte")}: ${v}">${v}<sub>${esc(ini(u))}</sub></span>`).join("")}<span class="pts">= ${de(s.p)}</span></span>`;
   else if(online&&showProv(s)) res=`<span class="gres prov" title="Vorläufig: ${s.pn} von 3 Experten haben abgestimmt">vorläufig Ø ${de(Math.round(s.pavg*10)/10)} <span class="pts">= ${de(s.pp)}</span> <small>${s.pn}/3</small></span>`;
+  else if(online&&s.last) res=`<span class="gres wait">Schnitt nach dem Einloggen</span>`;
   else if(online) res=`<span class="gres wait">${s.count}/3 Experten</span>`;
   let tools="";
   if(isExpert()&&(m.fin||isLiveWindow(m))){
@@ -176,7 +185,8 @@ function matchGoals(m){
 function lockBox(m){
   if(!online||!m.fin) return "";
   if(isLocked(m.id)) return isExpert()?`<p class="conf done">✓ Spiel eingeloggt${names[locked.get(m.id)]?` von ${esc(names[locked.get(m.id)])}`:""}. Die Noten sind fest.</p>`:"";
-  if(canLock(m)) return `<div class="conf"><button class="btn" data-lock="${m.id}">Spiel einloggen</button><span>Du hast als Letzter abgestimmt. Danach sind alle Noten fest und mit Kürzel sichtbar.</span></div>`;
+  if(amLast(m)&&!allVoted(m)){const left=m.g.filter(g=>gs(g).mine===undefined).length;return `<p class="conf">Du stimmst als Letzter ab. Den Schnitt siehst du erst nach dem Einloggen. Noch ${left} ${left===1?"Tor":"Tore"} ohne deine Note, danach kannst du das Spiel hier einloggen.</p>`}
+  if(canLock(m)) return `<div class="conf"><button class="btn" data-lock="${m.id}">Spiel einloggen</button><span>Du hast als Letzter abgestimmt. Danach sind alle Noten fest und du siehst Schnitt und einzelne Noten.</span></div>`;
   if(isExpert()&&allVoted(m)) return `<p class="conf">Alle haben abgestimmt. ${esc(names[lastVoter.get(m.id)]||"Der letzte Experte")} loggt das Spiel ein. Bis dahin kannst du deine Noten noch ändern.</p>`;
   return "";
 }
@@ -191,7 +201,7 @@ function topBox(){
   if(!online&&!tried) return `<p class="note">Lade Bewertungen …</p>`;
   if(!online) return `<p class="note warn">Die Bewertungen konnten gerade nicht geladen werden. Es wird automatisch neu versucht.${lastErr?`<br><small>Fehler: ${esc(lastErr)}</small>`:""}</p>`;
   if(me&&!isExpert()) return `<p class="note warn">Du bist angemeldet, aber nicht als Experte eingetragen. Ein Experte kann dich in Supabase in die Tabelle „experts“ aufnehmen.</p>`;
-  if(isExpert()){const others=experts.filter(u=>u!==me).map(u=>names[u]||"Experte");return `<p class="note">Du bewertest als ${esc(names[me]||"Experte")}${others.length?` mit ${esc(others.join(" und "))}`:""}. Den vorläufigen Schnitt siehst du, sobald du selbst abgestimmt hast. Wer als Letzter abstimmt, loggt das Spiel ein, dann sind die Noten fest.</p>`}
+  if(isExpert()){const others=experts.filter(u=>u!==me).map(u=>names[u]||"Experte");return `<p class="note">Du bewertest als ${esc(names[me]||"Experte")}${others.length?` mit ${esc(others.join(" und "))}`:""}. Den vorläufigen Schnitt siehst du, sobald du selbst abgestimmt hast. Wer als Letzter abstimmt, sieht den Schnitt erst nach dem Einloggen und loggt das Spiel ein. Dann sind die Noten fest.</p>`}
   return "";
 }
 
@@ -326,7 +336,7 @@ function rules(){
   view.innerHTML=`<div class="rules"><h2>So wird bewertet</h2><ol><li>Jeder der drei Experten gibt jedem Tor eine Note von 0 bis 10, nur nach Ästhetik.</li><li>Aus den drei Noten wird der Durchschnitt gebildet und auf eine ganze Note gerundet.</li><li>Die Note bestimmt, wie viel das Tor zählt:</li></ol>
   <table class="ptab"><thead><tr><th>Note</th><th class="r">Das Tor zählt</th></tr></thead><tbody><tr><td>0</td><td class="r">0 Tore</td></tr><tr><td>1 bis 3</td><td class="r">0,5 Tore</td></tr><tr><td>4 bis 6</td><td class="r">1 Tor</td></tr><tr><td>7 bis 9</td><td class="r">1,5 Tore</td></tr><tr><td>10</td><td class="r">2 Tore</td></tr></tbody></table>
   <h2>Korrigiertes Ergebnis</h2><p>Statt 1 zählt jedes Tor so viel wie seine Wertung. Eigentore zählen für die Mannschaft, die davon profitiert. Aus den korrigierten Ergebnissen entstehen Ästhetiktabelle (3 Punkte für einen Sieg, 1 für ein Unentschieden) und Torjägerliste.</p>
-  <h2>Wer sieht was</h2><p>Sobald ein Experte abgestimmt hat, erscheint ein vorläufiges Ergebnis in Grau: der Schnitt der bisherigen Noten, aber nicht, wer was gegeben hat. Ein Experte sieht das vorläufige Ergebnis eines Tores erst, wenn er selbst abgestimmt hat, damit sich niemand beeinflussen lässt. Seine Noten kann er ändern, bis das Spiel eingeloggt ist. Das macht der Experte, der als Letzter abstimmt. Erst dann sind die Noten fest. Die einzelnen Noten mit Kürzel erscheinen, wenn das Spiel eingeloggt ist. Unbewertete Tore zählen im vorläufigen Ergebnis normal als 1 Tor. Ist ein Tor fertig bewertet, führt ein Tipp auf den Torschützen zum Zusammenfassungsvideo, an die Stelle des Tores, sobald ein Experte sie eingetragen hat.</p>
+  <h2>Wer sieht was</h2><p>Sobald ein Experte abgestimmt hat, erscheint ein vorläufiges Ergebnis in Grau: der Schnitt der bisherigen Noten, aber nicht, wer was gegeben hat. Ein Experte sieht das vorläufige Ergebnis eines Tores erst, wenn er selbst abgestimmt hat, damit sich niemand beeinflussen lässt. Seine Noten kann er ändern, bis das Spiel eingeloggt ist. Das macht der Experte, der als Letzter abstimmt. Er sieht den Schnitt erst nach dem Einloggen. Danach sind die Noten fest. Die einzelnen Noten mit Kürzel erscheinen, wenn das Spiel eingeloggt ist. Unbewertete Tore zählen im vorläufigen Ergebnis normal als 1 Tor. Ist ein Tor fertig bewertet, führt ein Tipp auf den Torschützen zum Zusammenfassungsvideo, an die Stelle des Tores, sobald ein Experte sie eingetragen hat.</p>
   <h2>Die Community-Note</h2><p>Jeder Besucher kann jedem Tor eines beendeten Spiels selbst eine Note von 0 bis 10 geben, eine Stimme pro Tor, später änderbar. Dafür meldest du dich oben über „Anmelden“ mit einem Benutzernamen an oder registrierst dich neu. Deine Noten hast du dann auf jedem Gerät dabei. Eine Anmeldung gilt 30 Tage. Experten melden sich über denselben Knopf mit ihrer E-Mail an und werden automatisch als Experten erkannt. Den Schnitt der Community siehst du erst nach deiner eigenen Stimme. Die Community-Note zählt nicht für Ästhetiktabelle und Torjäger. Dafür gibt es den eigenen Bereich „Community“ mit den schönsten Toren laut Community.</p>
   <h2>Kommentare</h2><p>Unter jedem Tor eines beendeten Spiels kann jedes angemeldete Mitglied einen Kommentar schreiben, Gäste können mitlesen. Kommentare von Experten sind markiert. Eigene Kommentare kannst du bearbeiten und löschen, die Experten können jeden Kommentar löschen.</p><h2>Tor des Spieltags</h2><p>Für jeden Spieltag gibt es zwei Tore des Spieltags. Bei den Experten gewinnt das fertig bewertete Tor mit dem höchsten Schnitt der drei Noten. In der Community gewinnt das Tor mit dem besten Durchschnitt der Community-Noten. Bei Gleichstand gewinnt das Tor mit mehr Stimmen bzw. das frühere Tor. Solange noch abgestimmt wird, ist es ein Zwischenstand.</p></div>`;
 }

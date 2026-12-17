@@ -340,6 +340,7 @@ create policy "einloggen lesen" on public.match_locks for select to anon, authen
 create policy "einloggen" on public.match_locks for insert to authenticated with check (user_id = auth.uid() and public.is_expert());
 grant select on public.match_locks to anon, authenticated;
 grant insert on public.match_locks to authenticated;
--- is_locked(mid), match_last_voter(): wer pro Spiel zuletzt abgestimmt hat.
+-- is_locked(mid), match_last_voter(): wer pro Spiel als Letzter seine erste Note abgegeben hat (votes.created_at).
+-- Der letzte Experte sieht in der App bis zum Einloggen keinen Schnitt.
 -- votes: fremde Noten erst nach dem Einloggen lesbar, eintragen/ändern nur vorher.
 -- provisional_scores: Experten bekommen den Schnitt nur für Tore, die sie selbst bewertet haben.
