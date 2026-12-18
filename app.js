@@ -269,8 +269,8 @@ function scorers(){
     return;
   }
   const rows=Object.values(S).sort((x,y)=>y.p-x.p||x.c-y.c||y.best-x.best||x.n.localeCompare(y.n)).slice(0,50);
-  view.innerHTML=`<h2>Ästhetik-Torjäger</h2>${seg}<p class="note">Gezählt werden nur fertig bewertete Tore, ohne Eigentore. Bei Punktgleichheit liegt vorn, wer dafür weniger Tore brauchte.${realTxt}</p>`+
-   (rows.length?`<div class="scroll"><table><thead><tr><th class="r">#</th><th>Spieler</th><th>Verein</th><th class="r" title="Tore in Wirklichkeit">Tore</th><th class="r sun">Beste Note</th><th class="r">Punkte</th></tr></thead><tbody>${rows.map((r,i)=>`<tr><td class="r">${i+1}</td><td>${esc(r.n)}</td><td>${esc(sn(r.t))}</td><td class="r">${r.real}</td><td class="r sun">${r.best}</td><td class="r big">${de(r.p)}</td></tr>`).join("")}</tbody></table></div>`:`<p class="note">Noch kein Tor fertig bewertet.</p>`);
+  view.innerHTML=`<h2>Ästhetik-Torjäger</h2>${seg}<p class="note">Gezählt werden nur fertig bewertete Tore, ohne Eigentore. Jedes Tor zählt so viel wie seine Wertung. Bei Gleichstand liegt vorn, wer dafür weniger Tore brauchte. „echt“ zeigt, wie viele Tore der Spieler in Wirklichkeit geschossen hat.</p>`+
+   (rows.length?`<div class="scroll"><table><thead><tr class="grp"><th colspan="3"></th><th class="sun"></th><th colspan="2" class="c">Tore</th></tr><tr><th class="r">#</th><th>Spieler</th><th>Verein</th><th class="r sun">Beste Note</th><th class="r" title="Tore in Wirklichkeit">echt</th><th class="r" title="Tore nach Ästhetik">Ästhetik</th></tr></thead><tbody>${rows.map((r,i)=>`<tr><td class="r">${i+1}</td><td>${esc(r.n)}</td><td>${esc(sn(r.t))}</td><td class="r sun">${r.best}</td><td class="r">${r.real}</td><td class="r big">${de(r.p)}</td></tr>`).join("")}</tbody></table></div>`:`<p class="note">Noch kein Tor fertig bewertet.</p>`);
 }
 
 function communityView(){
