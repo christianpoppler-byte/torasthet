@@ -261,7 +261,7 @@ function scorers(){
     const r=S[k]||(S[k]={n:g.n,t:team,p:0,c:0,best:-1,sum:0});r.p+=s.p;r.c++;r.sum+=s.avg;r.best=Math.max(r.best,s.note)}
   for(const k in S) S[k].real=R[k]||S[k].c;
   const realTxt=" Die Spalte „Tore“ zeigt, wie viele Tore der Spieler in Wirklichkeit geschossen hat.";
-  const MIN=1,seg=`<div class="seg" role="group" aria-label="Rangliste"><button data-sc="pts" aria-pressed="${scMode==="pts"}">Nach Punkten</button><button data-sc="avg" aria-pressed="${scMode==="avg"}">Nach Notenschnitt</button></div>`;
+  const MIN=1,seg=`<div class="seg" role="group" aria-label="Rangliste"><button data-sc="pts" aria-pressed="${scMode==="pts"}">Nach Toren</button><button data-sc="avg" aria-pressed="${scMode==="avg"}">Nach Notenschnitt</button></div>`;
   if(scMode==="avg"){
     const rows=Object.values(S).filter(r=>r.c>=MIN).map(r=>({...r,avg:r.sum/r.c})).sort((x,y)=>y.avg-x.avg||y.c-x.c||y.best-x.best||x.n.localeCompare(y.n)).slice(0,50);
     view.innerHTML=`<h2>Ästhetik-Torjäger</h2>${seg}<p class="note">Wer schießt die schönsten Tore? Gezählt wird der Durchschnitt der Expertennoten über alle fertig bewerteten Tore eines Spielers, ohne Eigentore. Bei gleichem Schnitt liegt vorn, wer mehr Tore hat.${realTxt}</p>`+
