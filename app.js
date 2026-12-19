@@ -13,12 +13,14 @@ const view=document.getElementById("view");
 let tried=false,lastErr="",setupMsg="",M=[],sb=null,me=null,experts=[],names={},online=false,loginOpen=false;
 const votes=new Map(),counts=new Map(),prov=new Map(),clips=new Map(),videos=new Map();
 // Eingeloggte Spiele: Der Experte, der als Letzter abstimmt, loggt das Spiel ein. Erst dann sind die Noten fest und mit Kürzel sichtbar.
-const locked=new Map(),lastVoter=new Map(); // matchId -> userId
+const locked=new Map(),lastVoter=new Map(),confirms=new Map(); // matchId -> userId; confirms: matchId -> Set der Experten, die bestätigt haben
 const G2M=new Map();
 function matchIdOf(gid){if(!G2M.has(gid)){G2M.clear();for(const m of M) for(const g of m.g) G2M.set(g.id,m.id)}return G2M.get(gid)}
 const isLocked=mid=>locked.has(mid);
 const allVoted=m=>m.g.length>0&&m.g.every(g=>(counts.get(g.id)||0)>=3);
-const canLock=m=>isExpert()&&m.fin&&!isLocked(m.id)&&allVoted(m)&&lastVoter.get(m.id)===me;
+// Jeder Experte bestätigt sein Spiel, sobald er alle Tore bewertet hat. Haben alle drei bestätigt, ist das Spiel eingeloggt (offiziell).
+const iConf=m=>!!me&&(confirms.get(m.id)||new Set()).has(me);
+const canLock=m=>isExpert()&&m.fin&&!isLocked(m.id)&&!iConf(m)&&m.g.length>0&&m.g.every(g=>(votes.get(g.id)||new Map()).has(me));
 // Der letzte Experte (die anderen beiden haben schon alle Tore bewertet) sieht bis zum Einloggen keinen Schnitt
 function amLast(m){
   if(!m||!isExpert()||!m.fin||isLocked(m.id)||!m.g.length) return false;
@@ -122,7 +124,7 @@ function renderGoal(m,g){
   else if(online) res=`<span class="gres wait">${s.count}/3 Experten</span>`;
   let tools="";
   if(isExpert()&&(m.fin||isLiveWindow(m))){
-    tools=(isLocked(m.id)?"":`<div class="rate" role="group" aria-label="Deine Note für ${esc(g.n)}">`+Array.from({length:11},(_,i)=>`<button data-g="${g.id}" data-m="${m.id}" data-v="${i}" aria-pressed="${s.mine===i}">${i}</button>`).join("")+`</div>`)+
+    tools=(isLocked(m.id)||iConf(m)?"":`<div class="rate" role="group" aria-label="Deine Note für ${esc(g.n)}">`+Array.from({length:11},(_,i)=>`<button data-g="${g.id}" data-m="${m.id}" data-v="${i}" aria-pressed="${s.mine===i}">${i}</button>`).join("")+`</div>`)+
       `<label class="clip">Stelle im Video (m:ss) <input inputmode="numeric" data-clip="${g.id}" value="${esc(fmtT(clips.get(g.id)))}" placeholder="1:42"></label>`;
   }
   const own=isExpert()&&!s.done&&s.mine!==undefined?` · deine Note ${s.mine}`:"";
@@ -185,10 +187,14 @@ function matchGoals(m){
 }
 function lockBox(m){
   if(!online||!m.fin) return "";
-  if(isLocked(m.id)) return isExpert()?`<p class="conf done">✓ Spiel eingeloggt${names[locked.get(m.id)]?` von ${esc(names[locked.get(m.id)])}`:""}. Die Noten sind fest.</p>`:"";
-  if(amLast(m)&&!allVoted(m)){const left=m.g.filter(g=>gs(g).mine===undefined).length;return `<p class="conf">Du stimmst als Letzter ab. Den Schnitt siehst du erst nach dem Einloggen. Noch ${left} ${left===1?"Tor":"Tore"} ohne deine Note, danach kannst du das Spiel hier einloggen.</p>`}
-  if(canLock(m)) return `<div class="conf"><button class="btn" data-lock="${m.id}">Spiel einloggen</button><span>Du hast als Letzter abgestimmt. Danach sind alle Noten fest und du siehst Schnitt und einzelne Noten.</span></div>`;
-  if(isExpert()&&allVoted(m)) return `<p class="conf">Alle haben abgestimmt. ${esc(names[lastVoter.get(m.id)]||"Der letzte Experte")} loggt das Spiel ein. Bis dahin kannst du deine Noten noch ändern.</p>`;
+  if(isLocked(m.id)) return isExpert()?`<p class="conf done">✓ Spiel eingeloggt. Alle haben bestätigt, die Noten sind fest.</p>`:"";
+  if(!isExpert()) return "";
+  const cs=confirms.get(m.id)||new Set(), open=experts.filter(u=>!cs.has(u)&&u!==me).map(u=>esc(names[u]||"Experte"));
+  const rest=open.length?` Noch nicht bestätigt: ${open.join(" und ")}.`:"";
+  if(iConf(m)) return `<p class="conf done">✓ Du hast das Spiel bestätigt. Deine Noten sind fest.${rest} Wenn alle bestätigt haben, ist das Spiel eingeloggt.</p>`;
+  if(canLock(m)) return `<div class="conf"><button class="btn" data-lock="${m.id}">Spiel bestätigen</button><span>Du hast alle Tore bewertet. Nach dem Bestätigen sind deine Noten fest. Wenn alle bestätigt haben, ist das Spiel eingeloggt.</span></div>`;
+  const left=m.g.filter(g=>!(votes.get(g.id)||new Map()).has(me)).length;
+  return `<p class="conf">Noch ${left} ${left===1?"Tor":"Tore"} ohne deine Note. Danach kannst du das Spiel hier bestätigen.</p>`;
   return "";
 }
 
@@ -202,7 +208,7 @@ function topBox(){
   if(!online&&!tried) return `<p class="note">Lade Bewertungen …</p>`;
   if(!online) return `<p class="note warn">Die Bewertungen konnten gerade nicht geladen werden. Es wird automatisch neu versucht.${lastErr?`<br><small>Fehler: ${esc(lastErr)}</small>`:""}</p>`;
   if(me&&!isExpert()) return `<p class="note warn">Du bist angemeldet, aber nicht als Experte eingetragen. Ein Experte kann dich in Supabase in die Tabelle „experts“ aufnehmen.</p>`;
-  if(isExpert()){const others=experts.filter(u=>u!==me).map(u=>names[u]||"Experte");return `<p class="note">Du bewertest als ${esc(names[me]||"Experte")}${others.length?` mit ${esc(others.join(" und "))}`:""}. Den vorläufigen Schnitt siehst du, sobald du selbst abgestimmt hast, aber nur bis alle drei abgestimmt haben. Wer als Letzter abstimmt, sieht den Schnitt erst nach dem Einloggen und loggt das Spiel ein. Dann sind die Noten fest.</p>`}
+  if(isExpert()){const others=experts.filter(u=>u!==me).map(u=>names[u]||"Experte");return `<p class="note">Du bewertest als ${esc(names[me]||"Experte")}${others.length?` mit ${esc(others.join(" und "))}`:""}. Den vorläufigen Schnitt siehst du, sobald du selbst abgestimmt hast, aber nur bis alle drei abgestimmt haben. Bist du mit allen Toren durch, bestätigst du das Spiel, dann sind deine Noten fest. Haben alle drei bestätigt, ist das Spiel eingeloggt.</p>`}
   return "";
 }
 
@@ -339,7 +345,7 @@ function rules(){
   view.innerHTML=`<div class="rules"><h2>So wird bewertet</h2><ol><li>Jeder der drei Experten gibt jedem Tor eine Note von 0 bis 10, nur nach Ästhetik.</li><li>Aus den drei Noten wird der Durchschnitt gebildet und auf eine ganze Note gerundet.</li><li>Die Note bestimmt, wie viel das Tor zählt:</li></ol>
   <table class="ptab"><thead><tr><th>Note</th><th class="r">Das Tor zählt</th></tr></thead><tbody><tr><td>0</td><td class="r">0 Tore</td></tr><tr><td>1 bis 3</td><td class="r">0,5 Tore</td></tr><tr><td>4 bis 6</td><td class="r">1 Tor</td></tr><tr><td>7 bis 9</td><td class="r">1,5 Tore</td></tr><tr><td>10</td><td class="r">2 Tore</td></tr></tbody></table>
   <h2>Korrigiertes Ergebnis</h2><p>Statt 1 zählt jedes Tor so viel wie seine Wertung. Eigentore zählen für die Mannschaft, die davon profitiert. Aus den korrigierten Ergebnissen entstehen Ästhetiktabelle (3 Punkte für einen Sieg, 1 für ein Unentschieden) und Torjägerliste.</p>
-  <h2>Wer sieht was</h2><p>Sobald ein Experte abgestimmt hat, erscheint ein vorläufiges Ergebnis in Grau: der Schnitt der bisherigen Noten, aber nicht, wer was gegeben hat. Haben alle drei Experten ein Tor bewertet, sehen sie den Schnitt erst nach dem Einloggen. Ein Experte sieht das vorläufige Ergebnis eines Tores erst, wenn er selbst abgestimmt hat, damit sich niemand beeinflussen lässt. Seine Noten kann er ändern, bis das Spiel eingeloggt ist. Das macht der Experte, der als Letzter abstimmt. Er sieht den Schnitt erst nach dem Einloggen. Danach sind die Noten fest. Die einzelnen Noten mit Kürzel erscheinen, wenn das Spiel eingeloggt ist. Unbewertete Tore zählen im vorläufigen Ergebnis normal als 1 Tor. Ist ein Tor fertig bewertet, führt ein Tipp auf den Torschützen zum Zusammenfassungsvideo, an die Stelle des Tores, sobald ein Experte sie eingetragen hat.</p>
+  <h2>Wer sieht was</h2><p>Sobald ein Experte abgestimmt hat, erscheint ein vorläufiges Ergebnis in Grau: der Schnitt der bisherigen Noten, aber nicht, wer was gegeben hat. Haben alle drei Experten ein Tor bewertet, sehen sie den Schnitt erst nach dem Einloggen. Ein Experte sieht das vorläufige Ergebnis eines Tores erst, wenn er selbst abgestimmt hat, damit sich niemand beeinflussen lässt. Hat ein Experte alle Tore eines Spiels bewertet, bestätigt er das Spiel. Bis dahin kann er seine Noten ändern, danach sind sie fest. Haben alle drei bestätigt, ist das Spiel eingeloggt. Die einzelnen Noten mit Kürzel erscheinen, wenn das Spiel eingeloggt ist. Unbewertete Tore zählen im vorläufigen Ergebnis normal als 1 Tor. Ist ein Tor fertig bewertet, führt ein Tipp auf den Torschützen zum Zusammenfassungsvideo, an die Stelle des Tores, sobald ein Experte sie eingetragen hat.</p>
   <h2>Die Community-Note</h2><p>Jeder Besucher kann jedem Tor eines beendeten Spiels selbst eine Note von 0 bis 10 geben, eine Stimme pro Tor, später änderbar. Dafür meldest du dich oben über „Anmelden“ mit einem Benutzernamen an oder registrierst dich neu. Deine Noten hast du dann auf jedem Gerät dabei. Eine Anmeldung gilt 30 Tage. Experten melden sich über denselben Knopf mit ihrer E-Mail an und werden automatisch als Experten erkannt. Den Schnitt der Community siehst du erst nach deiner eigenen Stimme. Die Community-Note zählt nicht für Ästhetiktabelle und Torjäger. Dafür gibt es den eigenen Bereich „Community“ mit den schönsten Toren laut Community.</p>
   <h2>Kommentare</h2><p>Unter jedem Tor eines beendeten Spiels kann jedes angemeldete Mitglied einen Kommentar schreiben, Gäste können mitlesen. Kommentare von Experten sind markiert. Eigene Kommentare kannst du bearbeiten und löschen, die Experten können jeden Kommentar löschen.</p><h2>Tor des Spieltags</h2><p>Für jeden Spieltag gibt es zwei Tore des Spieltags. Bei den Experten gewinnt das fertig bewertete Tor mit dem höchsten Schnitt der drei Noten. In der Community gewinnt das Tor mit dem besten Durchschnitt der Community-Noten. Bei Gleichstand gewinnt das Tor mit mehr Stimmen bzw. das frühere Tor. Solange noch abgestimmt wird, ist es ein Zwischenstand.</p></div>`;
 }
@@ -484,9 +490,9 @@ view.addEventListener("click",async ev=>{
     myC.set(g,v);cOpen.delete(g);await loadCommunity();render();return}
   const lk=ev.target.closest("[data-lock]");
   if(lk&&sb&&isExpert()){const mid=Number(lk.dataset.lock);lk.disabled=true;
-    const {error}=await sb.from("match_locks").insert({match_id:mid,user_id:me});
-    if(error&&error.code!=="23505"){lk.disabled=false;flash("Einloggen hat nicht geklappt. Bitte nochmal tippen.");return}
-    locked.set(mid,me);await loadDb();return}
+    const {error}=await sb.from("match_confirms").insert({match_id:mid,user_id:me});
+    if(error&&error.code!=="23505"){lk.disabled=false;flash("Bestätigen hat nicht geklappt. Bitte nochmal tippen.");return}
+    const cs=confirms.get(mid)||new Set();cs.add(me);confirms.set(mid,cs);await loadDb();return}
   const r=ev.target.closest("[data-v]");
   if(r&&sb&&isExpert()){const g=Number(r.dataset.g),v=Number(r.dataset.v);mOpen.add(Number(r.dataset.m));mShut.delete(Number(r.dataset.m));
     r.parentElement.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",b===r));
@@ -526,14 +532,15 @@ async function loadDb(){
   try{
     const pr=await timeout(sb.rpc("provisional_scores").then(r=>r.error?[]:r.data||[],()=>[]));
     prov.clear();for(const x of pr) prov.set(Number(x.goal_id),{n:x.n,avg:Number(x.avg_score)});
-    const [ex,vs,cn,cl,vi,lk,lv]=await timeout(Promise.all([
+    const [ex,vs,cn,cl,vi,lk,lv,mc]=await timeout(Promise.all([
       all(()=>sb.from("experts").select("user_id,name").order("user_id")),
       all(()=>sb.from("votes").select("goal_id,user_id,score").order("goal_id")),
       sb.rpc("vote_counts").then(r=>{if(r.error) throw r.error;return r.data}),
       all(()=>sb.from("clips").select("goal_id,seconds").order("goal_id")),
       all(()=>sb.from("videos").select("match_id,url").order("match_id")),
       all(()=>sb.from("match_locks").select("match_id,user_id").order("match_id")),
-      sb.rpc("match_last_voter").then(r=>r.error?[]:r.data||[],()=>[])]));
+      sb.rpc("match_last_voter").then(r=>r.error?[]:r.data||[],()=>[]),
+      all(()=>sb.from("match_confirms").select("match_id,user_id").order("match_id")).catch(()=>[])]));
     experts=ex.map(x=>x.user_id);names={};for(const x of ex) names[x.user_id]=x.name;
     votes.clear();for(const x of vs){if(!experts.includes(x.user_id)) continue;const m=votes.get(x.goal_id)||new Map();m.set(x.user_id,x.score);votes.set(x.goal_id,m)}
     counts.clear();for(const x of cn||[]) counts.set(Number(x.goal_id),x.n);
@@ -541,6 +548,7 @@ async function loadDb(){
     videos.clear();for(const x of vi) videos.set(Number(x.match_id),x.url);
     locked.clear();for(const x of lk) locked.set(Number(x.match_id),x.user_id);
     lastVoter.clear();for(const x of lv) lastVoter.set(Number(x.match_id),x.user_id);
+    confirms.clear();for(const x of mc){const k=Number(x.match_id),c=confirms.get(k)||new Set();c.add(x.user_id);confirms.set(k,c)}
     await loadCommunity();
     online=true;tried=true;lastErr="";
   }catch(e){online=false;tried=true;lastErr=[e&&e.code,e&&(e.message||e.msg||e.error_description),e&&e.hint].filter(Boolean).join(" · ")||String(e)}

@@ -344,3 +344,51 @@ grant insert on public.match_locks to authenticated;
 -- Der letzte Experte sieht in der App bis zum Einloggen keinen Schnitt.
 -- votes: fremde Noten erst nach dem Einloggen lesbar, eintragen/ändern nur vorher.
 -- provisional_scores: Experten bekommen den Schnitt nur für Tore, die sie selbst bewertet haben.
+
+-- ------------------------------------------------------------------
+-- Spiel bestätigen (Dezember 2026), ersetzt das Einloggen durch den letzten Experten
+create table if not exists public.match_confirms (
+  match_id bigint not null,
+  user_id uuid not null references public.experts(user_id) on delete cascade,
+  confirmed_at timestamptz not null default now(),
+  primary key (match_id, user_id)
+);
+alter table public.match_confirms enable row level security;
+drop policy if exists "spiel bestaetigungen lesen" on public.match_confirms;
+create policy "spiel bestaetigungen lesen" on public.match_confirms for select to anon, authenticated using (true);
+drop policy if exists "spiel bestaetigen" on public.match_confirms;
+create policy "spiel bestaetigen" on public.match_confirms for insert to authenticated
+  with check (user_id = auth.uid() and public.is_expert() and not public.is_locked(match_id)
+    and exists (select 1 from public.votes v where v.match_id = match_confirms.match_id and v.user_id = auth.uid()));
+grant select on public.match_confirms to anon, authenticated;
+grant insert on public.match_confirms to authenticated;
+
+create or replace function public.i_confirmed(mid bigint) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.match_confirms where match_id = mid and user_id = auth.uid())
+$$;
+grant execute on function public.i_confirmed(bigint) to anon, authenticated;
+
+create or replace function public._match_confirm_lock() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if (select count(*) from public.match_confirms c join public.experts e on e.user_id = c.user_id where c.match_id = new.match_id)
+     >= (select count(*) from public.experts) then
+    insert into public.match_locks(match_id, user_id) values (new.match_id, new.user_id) on conflict (match_id) do nothing;
+  end if;
+  return new;
+end $$;
+revoke all on function public._match_confirm_lock() from public, anon, authenticated;
+drop trigger if exists match_confirm_lock on public.match_confirms;
+create trigger match_confirm_lock after insert on public.match_confirms for each row execute function public._match_confirm_lock();
+
+drop policy if exists "einloggen" on public.match_locks;
+revoke insert on public.match_locks from authenticated;
+
+drop policy if exists "noten eintragen" on public.votes;
+create policy "noten eintragen" on public.votes for insert to authenticated
+  with check (user_id = auth.uid() and public.is_expert() and not public.is_locked(match_id) and not public.i_confirmed(match_id));
+drop policy if exists "noten aendern" on public.votes;
+create policy "noten aendern" on public.votes for update to authenticated
+  using (user_id = auth.uid() and not public.is_locked(match_id) and not public.i_confirmed(match_id))
+  with check (user_id = auth.uid() and public.is_expert() and not public.is_locked(match_id) and not public.i_confirmed(match_id));
