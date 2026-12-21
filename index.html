@@ -15,7 +15,7 @@
    PICTURE: die Spielkarten selbst, jedes Tor mit drei Wertungskarten
    COLOUR and TYPE: Rasengrün als Feld, weiße Karten, Korallrot für Noten; Barlow Condensed wie auf der Tafel
    LAYOUT: grünes Band oben mit Navigation, darunter eine ruhige Spalte mit Karten */
-:root{color-scheme:light dark;--bg:light-dark(#f3f5f2,#0d1410);--card:light-dark(#ffffff,#16201a);--ink:light-dark(#121814,#eef3ef);--mute:light-dark(#5b665f,#9aa89f);--line:light-dark(#dfe5e0,#2a372f);--pitch:light-dark(#0e6b3b,#0b4f2c);--pitch2:light-dark(#0b5a31,#083f23);--hot:light-dark(#e8452f,#ff6a54);--hotbg:light-dark(#fde7e3,#3a1c17);--gold:light-dark(#b07a00,#f0c040)}
+:root{color-scheme:light dark;--bg:light-dark(#f3f5f2,#0d1410);--card:light-dark(#ffffff,#16201a);--ink:light-dark(#121814,#eef3ef);--mute:light-dark(#5b665f,#9aa89f);--line:light-dark(#dfe5e0,#2a372f);--pitch:light-dark(#0e6b3b,#0b4f2c);--pitch2:light-dark(#0b5a31,#083f23);--hot:light-dark(#e8452f,#ff6a54);--hotbg:light-dark(#fde7e3,#3a1c17);--gold:light-dark(#b07a00,#f0c040);--grass:light-dark(#0e6b3b,#4cc27f)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
@@ -67,7 +67,7 @@ main{padding:18px 0 48px}
 .mh .t{font-weight:600;font-size:17px}.mh .t2{text-align:right}
 .score{text-align:center;font-family:"Barlow Condensed",sans-serif}
 .score .real{font-size:30px;font-weight:700;line-height:1}
-.score .ae{display:block;font-size:15px;color:var(--hot);font-weight:700;white-space:nowrap}
+.score .ae{display:block;font-size:15px;color:var(--grass);font-weight:700;white-space:nowrap}
 .mtog{display:flex;width:100%;align-items:center;justify-content:center;gap:6px;min-height:48px;border:0;border-top:1px solid var(--line);background:none;color:var(--mute);font:inherit;font-size:15px;font-weight:600;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .mtog:hover{color:var(--ink)}
 .mst{font-size:13px;font-weight:600;color:var(--hot);margin-left:4px}
@@ -77,11 +77,11 @@ main{padding:18px 0 48px}
 .gres.mine{color:var(--mute)}.gres.mine b{color:var(--ink)}
 .mtog svg{transition:transform .15s}
 .mtog[aria-expanded=true] svg{transform:rotate(180deg)}
-.meta{padding:0 16px 10px;font-size:13px;color:var(--mute);display:flex;flex-wrap:wrap;gap:4px 14px}
+.meta{padding:0 16px 10px;font-size:13px;color:var(--mute);display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px}
 .livebadge{background:var(--hot);color:#fff;font-weight:700;font-size:12px;border-radius:4px;padding:1px 6px;animation:pulse 1.6s ease-in-out infinite}
 @keyframes pulse{50%{opacity:.55}}
-.watch{margin-left:auto;color:var(--hot);font-weight:600;text-decoration:none;white-space:nowrap}
-.watch:hover{text-decoration:underline}
+.watch{margin-left:auto;display:inline-flex;align-items:center;min-height:40px;padding:4px 14px;border:1px solid var(--ink);border-radius:10px;background:var(--ink);color:var(--bg);font-size:14px;font-weight:600;line-height:1.1;text-decoration:none;white-space:nowrap}
+.watch:hover{opacity:.85}
 .vid{display:flex;gap:8px;padding:0 16px 12px;flex-wrap:wrap}
 .vid input{flex:1 1 220px;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--bg);font-size:16px}
 .goal{border-top:1px solid var(--line);padding:12px 16px}
