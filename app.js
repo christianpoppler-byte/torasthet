@@ -282,10 +282,10 @@ function scorers(){
 
 function communityView(){
   const rows=[];let tot=0;
-  for(const m of M) for(const g of m.g){const c=community.get(g.id);if(!c||!c.n) continue;tot+=c.n;rows.push({m,g,c,w:c.avg,ex:gs(g)})}
+  for(const m of M) for(const g of m.g){const c=community.get(g.id);if(!c||!c.n) continue;tot+=c.n;rows.push({m,g,c,w:c.avg})}
   rows.sort((a,b)=>b.w-a.w||b.c.n-a.c.n);
   view.innerHTML=`<h2>Die schönsten Tore laut Community</h2><p class="note">Die schönsten Tore nach den Noten der Community, ${tot} Stimmen bisher. Gezählt wird der Durchschnitt aller Stimmen. Bei gleichem Schnitt liegt das Tor mit mehr Stimmen vorn.</p>`+
-   (rows.length?`<div class="scroll"><table><thead><tr><th class="r">#</th><th>Tor</th><th class="sun">Spiel</th><th class="r">Community Ø</th><th class="r">Stimmen</th><th class="r">Experten</th></tr></thead><tbody>${rows.slice(0,50).map((r,i)=>`<tr><td class="r">${i+1}</td><td>${esc(r.g.n)} <small class="wait">${r.g.min}'</small></td><td class="sun">${esc(sn(r.m.h))} – ${esc(sn(r.m.a))}</td><td class="r big">${fanAvg(r.c)}</td><td class="r">${r.c.n}</td><td class="r">${r.ex.done?r.ex.note:"–"}</td></tr>`).join("")}</tbody></table></div>`:`<p class="note">Noch keine Community-Stimmen. Unter jedem Tor eines beendeten Spiels kannst du selbst abstimmen.</p>`);
+   (rows.length?`<div class="scroll"><table><thead><tr><th class="r">#</th><th>Tor</th><th class="sun">Spiel</th><th class="r">Community Ø</th><th class="r">Stimmen</th></tr></thead><tbody>${rows.slice(0,50).map((r,i)=>`<tr><td class="r">${i+1}</td><td>${esc(r.g.n)} <small class="wait">${r.g.min}'</small></td><td class="sun">${esc(sn(r.m.h))} – ${esc(sn(r.m.a))}</td><td class="r big">${fanAvg(r.c)}</td><td class="r">${r.c.n}</td></tr>`).join("")}</tbody></table></div>`:`<p class="note">Noch keine Community-Stimmen. Unter jedem Tor eines beendeten Spiels kannst du selbst abstimmen.</p>`);
 }
 
 const BIO=[
