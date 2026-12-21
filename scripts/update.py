@@ -21,6 +21,7 @@ from zoneinfo import ZoneInfo
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "matches.json")
+FIXES = os.path.join(ROOT, "corrections.json")
 YT_KEY = os.getenv("YT_API_KEY", "").strip()
 YT_MAX_SEARCHES = int(os.getenv("YT_MAX_SEARCHES") or "12")  # YouTube erlaubt 100 Suchen pro Tag
 YT_CHANNEL = os.getenv("YT_CHANNEL", "").strip() or "UCqrBvmQ2--9BO4hTOedYyoQ"  # Sportschau Fußball (@SportschauFussball)
@@ -134,6 +135,31 @@ def convert(raw):
     return out, problems
 
 
+def apply_corrections(matches):
+    """Überschreibt einzelne Tore mit den Korrekturen aus corrections.json (z. B. falscher Torschütze bei OpenLigaDB)."""
+    if not os.path.exists(FIXES):
+        return
+    try:
+        fixes = json.load(open(FIXES, encoding="utf-8"))
+    except Exception as e:
+        print("Korrekturen: corrections.json nicht lesbar:", e)
+        return
+    fixes = {int(k): v for k, v in fixes.items() if not k.startswith("_")}
+    seen = set()
+    for m in matches:
+        for g in m["g"]:
+            fix = fixes.get(g["id"])
+            if not fix:
+                continue
+            seen.add(g["id"])
+            changes = {k: v for k, v in fix.items() if k in ("n", "min", "s", "og", "pen") and g.get(k) != v}
+            if not changes:
+                print(f"Korrekturen: Tor {g['id']} stimmt bei OpenLigaDB inzwischen, Eintrag kann raus")
+            g.update(changes)
+    for gid in fixes.keys() - seen:
+        print(f"Korrekturen: Tor {gid} gibt es bei OpenLigaDB nicht (mehr)")
+
+
 def yt(path, **params):
     params["key"] = YT_KEY
     return get_json(f"https://www.googleapis.com/youtube/v3/{path}?" + urllib.parse.urlencode(params))
@@ -209,6 +235,7 @@ def main():
     if not raw:
         sys.exit("OpenLigaDB hat keine Spiele geliefert, matches.json bleibt unverändert.")
     matches, problems = convert(raw)
+    apply_corrections(matches)
     for p in problems:
         print("Hinweis:", p)
 
