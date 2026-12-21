@@ -248,9 +248,7 @@ function rankGate(){
   return {ok:online&&!open.length,cur,open};
 }
 function gateNote(title,what){
-  const {cur,open}=rankGate(),mds=[...new Set(open.map(m=>m.md))].sort((a,b)=>a-b);
-  const why=!online?"Die Bewertungen werden noch geladen.":`Noch nicht eingeloggt: ${open.length===1?"1 Spiel":`${open.length} Spiele`} vom ${mds.map(x=>x+".").join(", ").replace(/, ([^,]*)$/," und $1")} Spieltag.`;
-  view.innerHTML=`<h2>${title}</h2><p class="note">${what} erscheint, sobald alle Experten die Spiele bis zum ${cur-1}. Spieltag bewertet und bestätigt haben. Der aktuelle ${cur}. Spieltag darf noch offen sein. ${why}</p>`;
+  view.innerHTML=`<h2>${title}</h2><p class="note">${what} erscheint, sobald alle Experten die Spiele bis zum vorigen Spieltag bewertet haben.</p>`;
 }
 function standings(score){ // score(m) -> [heim, gast] oder null
   const T={};for(const m of M){T[m.h]??={t:m.h,sp:0,tf:0,ta:0,p:0};T[m.a]??={t:m.a,sp:0,tf:0,ta:0,p:0}}
