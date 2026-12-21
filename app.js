@@ -225,7 +225,7 @@ function totdBox(){
   if(!online) return "";
   const t=totd(day);if(!t.any) return "";
   const who=x=>`${esc(x.g.n)} <small>${esc(sn(x.g.s===0?x.m.h:x.m.a))}, ${x.g.min}'</small>`;
-  const vlink=x=>{const l=ytLink(x.m,x.g.id);return l?` <a href="${esc(l)}" target="_blank" rel="noopener">▶ ansehen</a>`:""};
+  const vlink=x=>{const l=ytLink(x.m,x.g.id);return l?` <a class="watch" href="${esc(l)}" target="_blank" rel="noopener">▶ ansehen</a>`:""};
   const exHtml=t.ex?`<p class="tname">${who(t.ex)}</p><p class="tsub">Experten Ø ${de(Math.round(t.ex.s.avg*10)/10)} · ${t.ex.s.each.join(" / ")}${vlink(t.ex)}</p>`:`<p class="tsub">Noch kein Tor fertig bewertet.</p>`;
   const coHtml=t.co?`<p class="tname">${who(t.co)}</p><p class="tsub">Community Ø ${fanAvg(t.co.c)} · ${t.co.c.n} ${t.co.c.n===1?"Stimme":"Stimmen"}${vlink(t.co)}</p>`:`<p class="tsub">Noch keine Community-Stimmen. Stimm unten bei den Toren ab.</p>`;
   const same=t.ex&&t.co&&t.ex.g.id===t.co.g.id;
