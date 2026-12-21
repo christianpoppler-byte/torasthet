@@ -68,6 +68,9 @@ main{padding:18px 0 48px}
 .score{text-align:center;font-family:"Barlow Condensed",sans-serif}
 .score .real{font-size:30px;font-weight:700;line-height:1}
 .score .ae{display:block;font-size:18px;color:var(--grass);font-weight:700;white-space:nowrap}
+.score.hasae{display:flex;flex-direction:column;align-items:center}
+.score.hasae .real{font-size:20px;color:var(--mute);font-weight:600}
+.score .ae:not(.prov){display:inline-block;margin-top:5px;padding:3px 12px;border-radius:10px;background:var(--pitch);color:#fff;font-size:26px;line-height:1.15;box-shadow:0 2px 6px rgba(14,107,59,.25)}
 .mtog{display:flex;width:100%;align-items:center;justify-content:center;gap:6px;min-height:48px;border:0;border-top:1px solid var(--line);background:none;color:var(--mute);font:inherit;font-size:15px;font-weight:600;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .mtog:hover{color:var(--ink)}
 .mst{font-size:13px;font-weight:600;color:var(--hot);margin-left:4px}

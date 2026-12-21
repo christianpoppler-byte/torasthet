@@ -172,7 +172,7 @@ function renderMatch(m){
   const watch=id?`<a class="watch" href="https://www.youtube.com/watch?v=${esc(id)}" target="_blank" rel="noopener">▶ Zusammenfassung ansehen</a>`:"";
   const st=live?`<span class="livebadge">LIVE</span>`:!m.fin?"noch nicht gespielt":e?"fertig bewertet":m.g.length?"Bewertung läuft":"";
   const vidNote=m.fin&&!id&&m.g.length?" · noch kein Video":"";
-  return `<article class="match"><div class="mh"><span class="t">${esc(sn(m.h))}</span><span class="score"><span class="real num">${real}</span>${ae}</span><span class="t t2">${esc(sn(m.a))}</span></div><div class="meta"><span>${when(m.d)}</span><span>${st}${vidNote}</span>${watch}</div>${m.g.length?matchGoals(m):vid}</article>`;
+  return `<article class="match"><div class="mh"><span class="t">${esc(sn(m.h))}</span><span class="score${e?" hasae":""}"><span class="real num">${real}</span>${ae}</span><span class="t t2">${esc(sn(m.a))}</span></div><div class="meta"><span>${when(m.d)}</span><span>${st}${vidNote}</span>${watch}</div>${m.g.length?matchGoals(m):vid}</article>`;
 }
 // Tore aufklappen: alle Spiele starten zugeklappt.
 function matchOpen(m){
