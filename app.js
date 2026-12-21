@@ -240,17 +240,16 @@ function renderSpiele(){
 }
 
 let sortBy="ae";
-// Tabelle und Torjäger erscheinen erst, wenn alle Spiele bis zum vorletzten Spieltag eingeloggt sind (alle Experten haben bestätigt).
-// Der aktuellste Spieltag (der neueste mit einem beendeten oder laufenden Spiel) darf noch offen sein.
+// Tabelle und Torjäger erscheinen erst, wenn alle beendeten Spiele bis einschließlich des aktuellsten Spieltags eingeloggt sind (alle Experten haben bestätigt).
 function rankGate(){
-  const cur=Math.max(0,...M.filter(m=>m.fin||isLiveWindow(m)).map(m=>m.md));
-  const open=M.filter(m=>m.md<cur&&m.fin&&m.g.length>0&&!isLocked(m.id));
+  const cur=Math.max(0,...M.filter(m=>m.fin).map(m=>m.md));
+  const open=M.filter(m=>m.fin&&m.g.length>0&&!isLocked(m.id));
   return {ok:online&&!open.length,cur,open};
 }
 function gateNote(title,what){
   const {cur,open}=rankGate(),mds=[...new Set(open.map(m=>m.md))].sort((a,b)=>a-b);
   const why=!online?"Die Bewertungen werden noch geladen.":`Noch nicht eingeloggt: ${open.length===1?"1 Spiel":`${open.length} Spiele`} vom ${mds.map(x=>x+".").join(", ").replace(/, ([^,]*)$/," und $1")} Spieltag.`;
-  view.innerHTML=`<h2>${title}</h2><p class="note">${what} erscheint, sobald alle Experten die Spiele bis zum ${cur-1}. Spieltag bewertet und bestätigt haben. Der aktuelle ${cur}. Spieltag darf noch offen sein. ${why}</p>`;
+  view.innerHTML=`<h2>${title}</h2><p class="note">${what} erscheint, sobald alle Experten alle beendeten Spiele bis einschließlich ${cur}. Spieltag bewertet und bestätigt haben. ${why}</p>`;
 }
 function standings(score){ // score(m) -> [heim, gast] oder null
   const T={};for(const m of M){T[m.h]??={t:m.h,sp:0,tf:0,ta:0,p:0};T[m.a]??={t:m.a,sp:0,tf:0,ta:0,p:0}}
@@ -358,7 +357,7 @@ async function loadVisits(){
 function rules(){
   view.innerHTML=`<div class="rules"><h2>So wird bewertet</h2><ol><li>Jeder der drei Experten gibt jedem Tor eine Note von 0 bis 10, nur nach Ästhetik.</li><li>Aus den drei Noten wird der Durchschnitt gebildet und auf eine ganze Note gerundet.</li><li>Die Note bestimmt, wie viel das Tor zählt:</li></ol>
   <table class="ptab"><thead><tr><th>Note</th><th class="r">Das Tor zählt</th></tr></thead><tbody><tr><td>0</td><td class="r">0 Tore</td></tr><tr><td>1 bis 3</td><td class="r">0,5 Tore</td></tr><tr><td>4 bis 6</td><td class="r">1 Tor</td></tr><tr><td>7 bis 9</td><td class="r">1,5 Tore</td></tr><tr><td>10</td><td class="r">2 Tore</td></tr></tbody></table>
-  <h2>Korrigiertes Ergebnis</h2><p>Statt 1 zählt jedes Tor so viel wie seine Wertung. Eigentore zählen für die Mannschaft, die davon profitiert. Aus den korrigierten Ergebnissen entstehen Ästhetiktabelle (3 Punkte für einen Sieg, 1 für ein Unentschieden) und Torjägerliste. Beide erscheinen erst, wenn alle drei Experten alle Spiele bis zum vorletzten Spieltag bestätigt haben. Der aktuelle Spieltag darf noch offen sein.</p>
+  <h2>Korrigiertes Ergebnis</h2><p>Statt 1 zählt jedes Tor so viel wie seine Wertung. Eigentore zählen für die Mannschaft, die davon profitiert. Aus den korrigierten Ergebnissen entstehen Ästhetiktabelle (3 Punkte für einen Sieg, 1 für ein Unentschieden) und Torjägerliste. Beide erscheinen erst, wenn alle drei Experten alle beendeten Spiele bis einschließlich des aktuellen Spieltags bestätigt haben.</p>
   <h2>Wer sieht was</h2><p>Sobald ein Experte abgestimmt hat, erscheint ein vorläufiges Ergebnis in Grau: der Schnitt der bisherigen Noten, aber nicht, wer was gegeben hat. Haben alle drei Experten ein Tor bewertet, sehen sie den Schnitt erst nach dem Einloggen. Ein Experte sieht das vorläufige Ergebnis eines Tores erst, wenn er selbst abgestimmt hat, damit sich niemand beeinflussen lässt. Hat ein Experte alle Tore eines Spiels bewertet, bestätigt er das Spiel. Bis dahin kann er seine Noten ändern, danach sind sie fest. Haben alle drei bestätigt, ist das Spiel eingeloggt. Die einzelnen Noten mit Kürzel erscheinen, wenn das Spiel eingeloggt ist. Unbewertete Tore zählen im vorläufigen Ergebnis normal als 1 Tor. Ist ein Tor fertig bewertet, führt ein Tipp auf den Torschützen zum Zusammenfassungsvideo, an die Stelle des Tores, sobald ein Experte sie eingetragen hat.</p>
   <h2>Die Community-Note</h2><p>Jeder Besucher kann jedem Tor eines beendeten Spiels selbst eine Note von 0 bis 10 geben, eine Stimme pro Tor, später änderbar. Dafür meldest du dich oben über „Anmelden“ mit einem Benutzernamen an oder registrierst dich neu. Deine Noten hast du dann auf jedem Gerät dabei. Eine Anmeldung gilt 30 Tage. Experten melden sich über denselben Knopf mit ihrer E-Mail an und werden automatisch als Experten erkannt. Den Schnitt der Community siehst du erst nach deiner eigenen Stimme. Die Community-Note zählt nicht für Ästhetiktabelle und Torjäger. Dafür gibt es den eigenen Bereich „Community“ mit den schönsten Toren laut Community.</p>
   <h2>Kommentare</h2><p>Unter jedem Tor eines beendeten Spiels kann jedes angemeldete Mitglied einen Kommentar schreiben, Gäste können mitlesen. Kommentare von Experten sind markiert. Eigene Kommentare kannst du bearbeiten und löschen, die Experten können jeden Kommentar löschen.</p><h2>Tor des Spieltags</h2><p>Für jeden Spieltag gibt es zwei Tore des Spieltags. Bei den Experten gewinnt das fertig bewertete Tor mit dem höchsten Schnitt der drei Noten. In der Community gewinnt das Tor mit dem besten Durchschnitt der Community-Noten. Bei Gleichstand gewinnt das Tor mit mehr Stimmen bzw. das frühere Tor. Solange noch abgestimmt wird, ist es ein Zwischenstand.</p></div>`;
