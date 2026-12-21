@@ -1,0 +1,5 @@
+{
+  "_info": "Korrekturen, die die Daten von OpenLigaDB überschreiben. Schlüssel ist die Tor-ID aus matches.json. Erlaubte Felder: n (Torschütze), min (Minute), s (0 = Heim, 1 = Gast), og (Eigentor), pen (Elfmeter). Quelle zur Kontrolle: kicker.de.",
+  "156270": {"min": 7, "_spiel": "Union – Hoffenheim, 20.12.2026, Daghim zum 0:1 laut kicker in der 7. Minute"},
+  "156292": {"n": "L. Querfeld", "_spiel": "Union – Hoffenheim, 20.12.2026, 1:4 durch Querfeld per Kopf, nicht Skarke"}
+}

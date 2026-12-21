@@ -85,4 +85,5 @@ Eigentore zählen für die Mannschaft, die davon profitiert, aber nicht in der T
 - Noten sind in der Datenbank selbst geschützt: Andere sehen sie erst, wenn alle drei Experten abgestimmt haben, nicht nur in der App.
 - Supabase pausiert kostenlose Projekte nach einer Woche ohne Aktivität. Die Action fragt die Datenbank bei jedem Lauf kurz an, damit das nicht passiert. Falls doch: im Supabase-Dashboard **Resume project** tippen, die Daten bleiben erhalten.
 - Neue Saison: Die Action erkennt die Saison am Datum (ab Juli die neue). Die Noten der alten Saison bleiben in der Datenbank.
+- **Falscher Torschütze oder falsche Minute:** In `corrections.json` die Tor-ID aus `matches.json` mit dem richtigen Wert eintragen, z. B. `"156292": {"n": "L. Querfeld"}`. Die Action übernimmt das bei jedem Lauf, auch wenn OpenLigaDB den Fehler behält. Die Noten bleiben erhalten, weil sie an der Tor-ID hängen.
 - Spieldaten von [OpenLigaDB](https://www.openligadb.de), einem Community-Projekt. Schreibweisen von Spielernamen können schwanken.
